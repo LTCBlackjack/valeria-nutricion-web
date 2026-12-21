@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261129-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261220-1" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -846,6 +846,19 @@
 
         <div class="clients-grid" id="clients-metrics-grid"></div>
       </div>
+
+      <!-- Encuestas de Satisfacción y Áreas de Mejora -->
+      <div class="panel-card" style="margin-top:1.4rem;">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Encuestas de Satisfacción y Áreas de Mejora</h2>
+            <p style="margin:0.2rem 0 0; font-size:0.84rem; color:var(--color-sage-dark);">
+              Evaluaciones recibidas por correo tras finalizar cada consulta. Las reseñas públicas en la página principal siguen mostrando las ficticias actuales hasta que decidas activarlas.
+            </p>
+          </div>
+        </div>
+        <div id="surveys-dashboard-box"></div>
+      </div>
     </section>
 
     <!-- =====================================================================
@@ -1092,6 +1105,20 @@
     </div>
   </div>
 
+  <!-- ================= MODAL DE FINALIZACIÓN DE CONSULTA Y ENCUESTA ================= -->
+  <div class="modal-backdrop" id="complete-modal">
+    <div class="modal-box" style="max-width:640px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--color-cream-soft); padding-bottom:0.85rem; margin-bottom:1rem;">
+        <div>
+          <span class="badge" style="margin-bottom:0.25rem;">Cierre de Consulta &amp; Encuesta</span>
+          <h3 id="complete-modal-title" style="margin:0; font-size:1.35rem;">Finalizar Consulta</h3>
+        </div>
+        <button type="button" id="complete-modal-close" class="btn-mini">✕ Cerrar</button>
+      </div>
+      <div id="complete-modal-body"></div>
+    </div>
+  </div>
+
   <!-- ================= FOOTER CON CRÉDITOS LEONARDLANCE ================= -->
   <footer style="background:#1B2C22; color:#EFDBC6; padding:1.5rem 2rem; border-top:2px solid var(--color-bronze); margin-top:auto;">
     <div style="max-width:1320px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; font-size:0.8rem;">
@@ -1107,7 +1134,7 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/store.js?v=20261115-1"></script>
+  <script src="js/store.js?v=20261220-1"></script>
   <script>
     const ADMIN_DAYS = [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21];
     let currentAdminYear = 2026;
@@ -1215,6 +1242,10 @@
               ? `<div style="font-size:0.7rem; color:#7C4F1E; margin-top:0.18rem;">Reprogramada (antes: ${b.previousDateLabel})</div>`
               : '');
 
+        const completedBadge = b.completed
+          ? `<div style="margin-top:0.28rem;"><span class="status-pill status-paid">✓ Consulta Terminada</span></div>`
+          : `<div style="margin-top:0.28rem;"><span class="status-pill status-pending">Pendiente de Cierre</span></div>`;
+
         return `
           <tr class="res-row-card">
             <td data-label="Folio"><strong style="color:var(--color-bronze); font-family:monospace; font-size:0.92rem;">${b.folio}</strong></td>
@@ -1228,12 +1259,16 @@
                 <span class="status-pill ${modClass}">${modText}</span>
               </div>
               <div style="font-size:0.72rem; color:var(--color-sage-dark); margin-top:0.2rem;">${b.focus || ''}</div>
+              ${completedBadge}
             </td>
             <td data-label="Fecha y Hora">
               <div style="font-weight:700;">${b.dateLabel}</div>
               <div style="font-size:0.77rem; color:var(--color-pine); font-weight:700;">${VDT.slotLabel(b.time)} hrs</div>
               ${reschedBadge}
               <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.45rem;">
+                <button type="button" class="btn-mini" style="padding:0.32rem 0.65rem; font-size:0.72rem; background:${b.completed ? '#E3EFE6' : '#253B2E'}; color:${b.completed ? '#253B2E' : '#FEFAFA'}; border-color:#253B2E;" onclick="openCompleteModal('${b.folio}')">
+                  ${b.completed ? 'Ver Cierre / Encuesta' : '✓ Finalizar Consulta'}
+                </button>
                 <button type="button" class="btn-mini" style="padding:0.32rem 0.65rem; font-size:0.72rem;" onclick="openRescheduleModal('${b.folio}', 'direct')">
                   Cambiar Fecha
                 </button>
@@ -1531,14 +1566,21 @@
         <div style="margin-bottom:1.1rem; font-size:0.84rem; background:#FAF6F0; padding:0.85rem 1rem; border-radius:12px;">
           <div><strong>Correo:</strong> ${email} · <strong>Teléfono:</strong> ${bookings[0]?.patientPhone || '—'}</div>
           <div style="margin-top:0.35rem;"><strong>Historial de Citas Pagadas (${bookings.length}):</strong></div>
-          <ul style="margin:0.4rem 0 0 1.1rem; padding:0; display:grid; gap:0.45rem;">
+          <ul style="margin:0.4rem 0 0 1.1rem; padding:0; display:grid; gap:0.6rem;">
             ${bookings.map(b => `
-              <li style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
-                <span><strong>${b.folio}</strong> — ${b.type === 'primera' ? '1ª Consulta' : 'Seguimiento'} (${b.modality === 'presencial' ? 'Presencial' : 'Virtual'}) · <strong>${b.dateLabel}, ${VDT.slotLabel(b.time)}</strong> · $${b.price} MXN</span>
-                <span style="display:inline-flex; gap:0.35rem;">
-                  <button type="button" class="btn-mini" style="padding:0.2rem 0.55rem; font-size:0.7rem;" onclick="document.getElementById('patient-modal').classList.remove('open'); openRescheduleModal('${b.folio}', 'direct')">Cambiar Fecha</button>
-                  <button type="button" class="btn-mini danger" style="padding:0.2rem 0.55rem; font-size:0.7rem;" onclick="document.getElementById('patient-modal').classList.remove('open'); openRescheduleModal('${b.folio}', 'emergency')">Emergencia</button>
-                </span>
+              <li style="padding-bottom:0.5rem; border-bottom:1px dashed rgba(167,114,55,0.22);">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+                  <span>
+                    <strong>${b.folio}</strong> — ${b.type === 'primera' ? '1ª Consulta' : 'Seguimiento'} (${b.modality === 'presencial' ? 'Presencial' : 'Virtual'}) · <strong>${b.dateLabel}, ${VDT.slotLabel(b.time)}</strong> · $${b.price} MXN
+                    <span class="status-pill ${b.completed ? 'status-paid' : 'status-pending'}" style="margin-left:0.3rem; font-size:0.64rem;">${b.completed ? 'Terminada' : 'Pendiente'}</span>
+                  </span>
+                  <span style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                    <button type="button" class="btn-mini" style="padding:0.2rem 0.55rem; font-size:0.7rem;" onclick="document.getElementById('patient-modal').classList.remove('open'); openCompleteModal('${b.folio}')">${b.completed ? 'Editar Cierre / Encuesta' : 'Finalizar Consulta'}</button>
+                    <button type="button" class="btn-mini" style="padding:0.2rem 0.55rem; font-size:0.7rem;" onclick="document.getElementById('patient-modal').classList.remove('open'); openRescheduleModal('${b.folio}', 'direct')">Cambiar Fecha</button>
+                    <button type="button" class="btn-mini danger" style="padding:0.2rem 0.55rem; font-size:0.7rem;" onclick="document.getElementById('patient-modal').classList.remove('open'); openRescheduleModal('${b.folio}', 'emergency')">Emergencia</button>
+                  </span>
+                </div>
+                ${b.completed && b.clinicalNotes ? `<div style="margin-top:0.3rem; font-size:0.78rem; color:var(--color-pine); background:#FFFFFF; border-left:3px solid #3D5540; padding:0.4rem 0.65rem; border-radius:6px;"><strong>Indicaciones registradas:</strong> ${escHtml(b.clinicalNotes)}</div>` : ''}
               </li>
             `).join('')}
           </ul>
@@ -1592,6 +1634,175 @@
     document.getElementById('modal-close-btn').addEventListener('click', () => {
       document.getElementById('patient-modal').classList.remove('open');
     });
+
+    /* ----------------------------------------------------------------------
+       MODAL DE FINALIZACIÓN DE CONSULTA, HABILITAR SEGUIMIENTO Y ENCUESTA
+       ---------------------------------------------------------------------- */
+    document.getElementById('complete-modal-close').addEventListener('click', () => {
+      document.getElementById('complete-modal').classList.remove('open');
+    });
+
+    function buildSurveyInviteUrl(booking) {
+      const base = `${location.origin}${location.pathname.replace('nutriologa-panel.html', 'paciente.html')}`;
+      return `${base}?email=${encodeURIComponent(booking.patientEmail)}&folio=${encodeURIComponent(booking.folio)}&encuesta=1`;
+    }
+
+    function renderSurveyEmailPreview(booking) {
+      const surveyUrl = buildSurveyInviteUrl(booking);
+      const subject = `¿Cómo te sentiste en tu consulta? — Lic. Valeria de la Torre (${booking.folio})`;
+      const firstName = String(booking.patientName || 'Paciente').split(' ')[0];
+      const mailBody = [
+        `Hola ${firstName},`,
+        '',
+        `¡Gracias por acompañarnos en tu consulta del ${booking.dateLabel} (${VDT.slotLabel(booking.time)} hrs)!`,
+        '',
+        'Ya registré las indicaciones y tareas de tu sesión dentro de Mi Portal, donde también quedó habilitada tu Consulta de Seguimiento para cuando quieras agendarla.',
+        '',
+        'Me ayudaría muchísimo conocer cómo te sentiste y si hay algún área de mejora. Puedes contestar la breve encuesta de satisfacción aquí:',
+        surveyUrl,
+        '',
+        'Con cariño,',
+        'Lic. Valeria de la Torre'
+      ].join('\n');
+      const mailtoHref = `mailto:${encodeURIComponent(booking.patientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
+      const safeUrlAttr = surveyUrl.replace(/'/g, "\\'");
+
+      return `
+        <div style="margin-top:1.1rem; background:#F4F8F4; border:1.5px solid #83917B; border-radius:14px; padding:1rem;">
+          <div style="font-weight:700; color:#253B2E; font-size:0.86rem; margin-bottom:0.45rem;">
+            ✓ Consulta finalizada · Seguimiento habilitado y correo de encuesta listo
+          </div>
+          <div style="background:#FFFFFF; border:1px solid rgba(167,114,55,0.28); border-radius:10px; padding:0.85rem; font-size:0.79rem; color:var(--color-forest); line-height:1.5;">
+            <div><strong>Para:</strong> ${escHtml(booking.patientEmail)}</div>
+            <div><strong>Asunto:</strong> ${escHtml(subject)}</div>
+            <hr style="border:none; border-top:1px solid #EFE7DC; margin:0.5rem 0;" />
+            <div style="white-space:pre-line;">${escHtml(mailBody)}</div>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+            <a href="${mailtoHref}" class="btn btn-primary" style="padding:0.55rem 1rem; font-size:0.78rem; text-decoration:none;">
+              Abrir en mi Correo →
+            </a>
+            <button type="button" class="btn-mini" onclick="copySurveyLink('${safeUrlAttr}', this)">
+              Copiar enlace de encuesta
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    window.copySurveyLink = function(url, btnEl) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          if (btnEl) btnEl.textContent = '✓ Enlace copiado';
+        }).catch(() => {
+          prompt('Copia el enlace de la encuesta:', url);
+        });
+      } else {
+        prompt('Copia el enlace de la encuesta:', url);
+      }
+    };
+
+    window.openCompleteModal = function(folio) {
+      const bookings = VDT.read(VDT.KEYS.bookings, []);
+      const b = bookings.find(x => x.folio === folio);
+      if (!b) return;
+
+      document.getElementById('complete-modal-title').textContent = `${b.completed ? 'Cierre de Consulta' : 'Finalizar Consulta'} · ${b.folio}`;
+      const body = document.getElementById('complete-modal-body');
+
+      body.innerHTML = `
+        <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.28); border-radius:12px; padding:0.85rem 1rem; font-size:0.82rem; margin-bottom:1rem;">
+          <div><strong>Paciente:</strong> ${escHtml(b.patientName)} (${escHtml(b.patientEmail)})</div>
+          <div><strong>Cita:</strong> ${b.type === 'primera' ? '1ª Consulta' : 'Seguimiento'} · ${b.dateLabel} (${VDT.slotLabel(b.time)} hrs)</div>
+        </div>
+        <form id="complete-consult-form">
+          <label for="complete-clinical-notes" style="display:block; font-size:0.76rem; font-weight:700; text-transform:uppercase; color:var(--color-pine); margin-bottom:0.35rem;">
+            Indicaciones, plan y tareas solicitadas a la paciente *
+          </label>
+          <textarea id="complete-clinical-notes" class="input-sm" rows="4" required placeholder="Ej. Aumentar proteína en desayuno, registrar energía semanal, traer perfil tiroideo actualizado para la siguiente cita...">${escHtml(b.clinicalNotes || '')}</textarea>
+          <p style="font-size:0.76rem; color:var(--color-sage-dark); margin:0.4rem 0 0.9rem;">
+            Obligatorio: mientras no marques esta consulta como terminada con sus indicaciones, la paciente <strong>no podrá agendar su Consulta de Seguimiento</strong> en Mi Portal.
+          </p>
+          <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:0.72rem; font-size:0.86rem;">
+            ${b.completed ? 'Actualizar Indicaciones y Correo de Encuesta →' : 'Finalizar Consulta, Habilitar Seguimiento y Preparar Correo de Encuesta →'}
+          </button>
+        </form>
+        <div id="complete-email-preview-mount">
+          ${b.completed ? renderSurveyEmailPreview(b) : ''}
+        </div>
+      `;
+
+      document.getElementById('complete-consult-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const notes = document.getElementById('complete-clinical-notes').value.trim();
+        if (!notes) return;
+        const updated = VDT.completeConsultation(folio, notes);
+        if (!updated) return;
+        document.getElementById('complete-email-preview-mount').innerHTML = renderSurveyEmailPreview(updated);
+        refreshAll();
+      });
+
+      document.getElementById('complete-modal').classList.add('open');
+    };
+
+    function renderSurveysDashboard() {
+      const mount = document.getElementById('surveys-dashboard-box');
+      if (!mount) return;
+      const surveys = VDT.getSurveys ? VDT.getSurveys() : [];
+
+      if (surveys.length === 0) {
+        mount.innerHTML = `<p style="font-size:0.84rem; color:var(--color-sage-dark); margin:0;">Aún no hay encuestas de satisfacción respondidas. Cuando finalices una consulta, podrás enviar la invitación por correo a la paciente.</p>`;
+        return;
+      }
+
+      const avgRating = (surveys.reduce((s, x) => s + Number(x.rating || 0), 0) / surveys.length).toFixed(1);
+      const avgNps = (surveys.reduce((s, x) => s + Number(x.nps || 0), 0) / surveys.length).toFixed(1);
+      const publishable = surveys.filter(x => x.allowPublish && x.reviewQuote).length;
+
+      mount.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.75rem; margin-bottom:1.1rem;">
+          <div style="background:#FAF6F0; padding:0.85rem; border-radius:12px; border:1px solid rgba(167,114,55,0.2); text-align:center;">
+            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Encuestas Recibidas</div>
+            <div style="font-family:var(--font-heading); font-size:1.65rem; font-weight:700;">${surveys.length}</div>
+          </div>
+          <div style="background:#FAF6F0; padding:0.85rem; border-radius:12px; border:1px solid rgba(167,114,55,0.2); text-align:center;">
+            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Calificación Promedio</div>
+            <div style="font-family:var(--font-heading); font-size:1.65rem; font-weight:700; color:var(--color-bronze);">${avgRating} / 5 ★</div>
+          </div>
+          <div style="background:#FAF6F0; padding:0.85rem; border-radius:12px; border:1px solid rgba(167,114,55,0.2); text-align:center;">
+            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Recomendación (NPS)</div>
+            <div style="font-family:var(--font-heading); font-size:1.65rem; font-weight:700; color:var(--color-pine);">${avgNps} / 10</div>
+          </div>
+          <div style="background:#FAF6F0; padding:0.85rem; border-radius:12px; border:1px solid rgba(167,114,55,0.2); text-align:center;">
+            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Autorizadas p/ Reseñas</div>
+            <div style="font-family:var(--font-heading); font-size:1.65rem; font-weight:700;">${publishable}</div>
+          </div>
+        </div>
+        <div style="display:grid; gap:0.85rem;">
+          ${surveys.map(sv => {
+            const stars = '★'.repeat(Math.max(1, Math.min(5, Number(sv.rating || 5)))) + '☆'.repeat(Math.max(0, 5 - Number(sv.rating || 5)));
+            return `
+              <div style="background:#FFFFFF; border:1px solid rgba(167,114,55,0.25); border-radius:14px; padding:1rem 1.15rem; font-size:0.83rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.45rem;">
+                  <div>
+                    <strong style="color:var(--color-forest);">${escHtml(sv.patientName)}</strong>
+                    <span style="color:var(--color-sage-dark); font-size:0.75rem;"> · Folio ${escHtml(sv.folio)} · Claridad: ${sv.clarityRating}/5 · Recomendación: ${sv.nps}/10</span>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                    <span style="color:var(--color-bronze); font-size:1rem; letter-spacing:1px;">${stars}</span>
+                    <span class="status-pill ${sv.allowPublish ? 'status-paid' : 'status-pending'}" style="font-size:0.65rem;">
+                      ${sv.allowPublish ? 'Autorizó publicar en reseñas' : 'Solo uso interno'}
+                    </span>
+                  </div>
+                </div>
+                ${sv.improvementComment ? `<div style="background:#FFF8EB; border-left:3px solid #DEB074; padding:0.5rem 0.75rem; border-radius:6px; margin-bottom:0.45rem;"><strong>Área de mejora / sugerencia:</strong> ${escHtml(sv.improvementComment)}</div>` : ''}
+                ${sv.reviewQuote ? `<div style="background:#FAF6F0; border-left:3px solid #3D5540; padding:0.5rem 0.75rem; border-radius:6px;"><strong>Reseña / experiencia:</strong> "${escHtml(sv.reviewQuote)}"</div>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
 
     /* ----------------------------------------------------------------------
        MODAL DE CAMBIO DE FECHA (ADELANTAR / POSPONER) Y CORREO DE EMERGENCIA
@@ -2675,6 +2886,7 @@
       renderDaySelector();
       renderSlotsGrid();
       renderClientsMetrics();
+      renderSurveysDashboard();
       renderQuestionnaireStats();
       renderQuestionnaireEditor();
       renderSpecialtiesEditor();

@@ -108,9 +108,9 @@ function renderSpecialtiesSection() {
           </div>
           <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 1rem; border-top: 1px solid rgba(167,114,55,0.18);">
             <span class="spec-price">${sp.priceText || 'Desde $650 MXN'}</span>
-            <button type="button" onclick="selectServiceAndScroll('${safeTitle}', '${spType}')" class="btn-outline" style="padding: 0.5rem 1.1rem; font-size: 0.76rem;">
-              Elegir y Agendar →
-            </button>
+            ${spType === 'seguimiento'
+              ? `<a href="paciente.html" class="btn-outline" style="padding: 0.5rem 1.1rem; font-size: 0.76rem; text-decoration: none;">Ir a Mi Portal →</a>`
+              : `<button type="button" onclick="selectServiceAndScroll('${safeTitle}', 'primera')" class="btn-outline" style="padding: 0.5rem 1.1rem; font-size: 0.76rem;">Elegir y Agendar →</button>`}
           </div>
         </div>
       `;
@@ -118,7 +118,7 @@ function renderSpecialtiesSection() {
   }
 
   if (focusSel) {
-    const opts = ['Valoración General', ...list.map(sp => sp.title)];
+    const opts = ['Valoración General', ...list.filter(sp => sp.type !== 'seguimiento').map(sp => sp.title)];
     focusSel.innerHTML = opts.map(o => `<option value="${o.replace(/"/g, '&quot;')}">${o}</option>`).join('');
   }
 }
@@ -430,7 +430,7 @@ function renderTimeSlots() {
    7. TIPO DE CONSULTA, MODALIDAD Y TARIFAS
    -------------------------------------------------------------------------- */
 function updateServiceSelection() {
-  bookingState.type = document.getElementById('service-select').value;
+  bookingState.type = 'primera';
   bookingState.modality = document.getElementById('modality-select').value;
   const focusSel = document.getElementById('focus-select');
   if (focusSel) bookingState.focus = focusSel.value;
@@ -438,20 +438,28 @@ function updateServiceSelection() {
 }
 
 function selectServiceAndScroll(focus, type = 'primera') {
+  if (type === 'seguimiento') {
+    location.href = 'paciente.html';
+    return;
+  }
   bookingState.focus = focus;
-  bookingState.type = type;
+  bookingState.type = 'primera';
   const focusSel = document.getElementById('focus-select');
   if (focusSel) focusSel.value = focus;
-  document.getElementById('service-select').value = type;
+  document.getElementById('service-select').value = 'primera';
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
 
 function selectPlanAndScroll(modality, type) {
+  if (type === 'seguimiento') {
+    location.href = 'paciente.html';
+    return;
+  }
   bookingState.modality = modality;
-  bookingState.type = type;
+  bookingState.type = 'primera';
   document.getElementById('modality-select').value = modality;
-  document.getElementById('service-select').value = type;
+  document.getElementById('service-select').value = 'primera';
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
@@ -516,7 +524,7 @@ function processPaymentAndBook(event) {
   event.preventDefault();
   const submitBtn = document.getElementById('pay-submit-btn');
   submitBtn.disabled = true;
-  submitBtn.textContent = 'Validando pago y sincronizando con calendario...';
+  submitBtn.textContent = 'Validando pago y generando invitación de calendario...';
 
   const patientName = document.getElementById('patient-name').value.trim();
   const patientEmail = document.getElementById('patient-email').value.trim().toLowerCase();
@@ -531,7 +539,7 @@ function processPaymentAndBook(event) {
     if (dayList.includes(bookingState.selectedTime)) {
       alert('Este horario acaba de ser reservado. Por favor elige otro.');
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Pagar Reserva Ahora y Confirmar en Calendario →';
+      submitBtn.textContent = 'Pagar Reserva Ahora y Recibir Invitación →';
       goToStep1();
       renderTimeSlots();
       return;
@@ -557,6 +565,8 @@ function processPaymentAndBook(event) {
       price: bookingState.price,
       notes: (document.getElementById('patient-notes') || {}).value || '',
       status: 'pagado',
+      completed: false,
+      clinicalNotes: '',
       createdAt: new Date().toISOString()
     });
     VDT.write(VDT.KEYS.bookings, bookings);
@@ -586,7 +596,7 @@ function processPaymentAndBook(event) {
     showStep3();
     launchGoldenCelebration();
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Pagar Reserva Ahora y Confirmar en Calendario →';
+    submitBtn.textContent = 'Pagar Reserva Ahora y Recibir Invitación →';
   }, 850);
 }
 

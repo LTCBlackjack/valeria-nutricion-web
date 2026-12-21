@@ -18,7 +18,8 @@ const VDT = {
     adminCreds: 'vdt_admin_creds_v1',
     specialties: 'vdt_specialties_v1',
     availableDays: 'vdt_available_days_v1',
-    availByMonth: 'vdt_avail_by_month_v1'
+    availByMonth: 'vdt_avail_by_month_v1',
+    surveys: 'vdt_surveys_v1'
   },
 
   // Catálogo de iconos vectoriales de marca (Paleta Bronce/Dorado y Verde Bosque)
@@ -90,7 +91,7 @@ const VDT = {
         icon: 'seguimiento',
         tag: 'Seguimiento',
         title: 'Consulta Subsecuente de Control',
-        desc: 'Evaluación de avances, ajuste de plan de alimentación, revisión de síntomas hormonales y actualización de objetivos (60 min).',
+        desc: 'Evaluación de avances, ajuste de plan de alimentación y actualización de objetivos (60 min). Se agenda desde Mi Portal una vez finalizada tu consulta previa.',
         priceText: 'Desde $400 MXN',
         type: 'seguimiento',
         visible: true
@@ -316,6 +317,157 @@ const VDT = {
 
     this.write(this.KEYS.bookings, bookings);
     return target;
+  },
+
+  // Obtiene todas las citas pagadas de una paciente
+  getPatientBookings(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return [];
+    return this.read(this.KEYS.bookings, []).filter(
+      b => String(b.patientEmail || '').toLowerCase() === clean && b.status === 'pagado'
+    );
+  },
+
+  // Marca una consulta como terminada con indicaciones y habilita encuesta + seguimiento
+  completeConsultation(folio, clinicalNotes) {
+    const bookings = this.read(this.KEYS.bookings, []);
+    const target = bookings.find(b => b.folio === folio);
+    if (!target) return null;
+
+    const cleanNotes = String(clinicalNotes || '').trim();
+    const nowIso = new Date().toISOString();
+    target.completed = true;
+    target.clinicalNotes = cleanNotes;
+    target.completedAt = target.completedAt || nowIso;
+    target.surveySentAt = target.surveySentAt || nowIso;
+
+    this.write(this.KEYS.bookings, bookings);
+    return target;
+  },
+
+  // Solo permite agendar seguimiento si la nutrióloga ya cerró la consulta anterior con indicaciones
+  canBookFollowUp(email) {
+    const list = this.getPatientBookings(email);
+    if (list.length === 0) {
+      return { allowed: false, reason: 'no_bookings', pendingBooking: null };
+    }
+    const pending = list.find(b => !b.completed || !String(b.clinicalNotes || '').trim());
+    if (pending) {
+      return { allowed: false, reason: 'pending_completion', pendingBooking: pending };
+    }
+    return { allowed: true, reason: 'ready', lastCompleted: list[list.length - 1] };
+  },
+
+  // Agenda y paga una consulta de seguimiento desde Mi Portal
+  bookFollowUp({ patientEmail, patientName, patientPhone, modality, focus, year, month, day, time, notes }) {
+    const status = this.canBookFollowUp(patientEmail);
+    if (!status.allowed) {
+      return { ok: false, error: 'Tu consulta anterior aún no ha sido finalizada por la Lic. Valeria.' };
+    }
+    const nYear = Number(year);
+    const nMonth = Number(month);
+    const nDay = Number(day);
+    const taken = this.getBlockedForDate(nYear, nMonth, nDay);
+    if (taken.includes(time)) {
+      return { ok: false, error: 'Este horario acaba de ocuparse. Por favor elige otro.' };
+    }
+
+    const mod = modality === 'presencial' ? 'presencial' : 'virtual';
+    const folio = 'VT-' + Math.floor(1000 + Math.random() * 9000);
+    this.toggleBlockedSlotForDate(nYear, nMonth, nDay, time);
+
+    const booking = {
+      folio,
+      patientName: String(patientName || status.lastCompleted?.patientName || 'Paciente').trim(),
+      patientEmail: String(patientEmail || '').trim().toLowerCase(),
+      patientPhone: String(patientPhone || status.lastCompleted?.patientPhone || '').trim(),
+      type: 'seguimiento',
+      typeLabel: this.TYPES.seguimiento,
+      modality: mod,
+      modalityLabel: this.MODALITIES[mod],
+      focus: String(focus || status.lastCompleted?.focus || 'Seguimiento de Plan').trim(),
+      year: nYear,
+      month: nMonth,
+      day: nDay,
+      dateLabel: this.formatShortDate(nYear, nMonth, nDay),
+      time,
+      price: this.getPrice(mod, 'seguimiento'),
+      notes: String(notes || '').trim(),
+      status: 'pagado',
+      completed: false,
+      clinicalNotes: '',
+      createdAt: new Date().toISOString()
+    };
+
+    const bookings = this.read(this.KEYS.bookings, []);
+    bookings.push(booking);
+    this.write(this.KEYS.bookings, bookings);
+    return { ok: true, booking };
+  },
+
+  // Encuestas de satisfacción de pacientes
+  getSurveys() {
+    return this.read(this.KEYS.surveys, []);
+  },
+
+  getSurveyForFolio(folio) {
+    return this.getSurveys().find(s => s.folio === folio) || null;
+  },
+
+  saveSurvey(entry) {
+    const surveys = this.getSurveys();
+    const clean = {
+      id: this.newId('sv'),
+      folio: entry.folio,
+      patientName: String(entry.patientName || '').trim(),
+      patientEmail: String(entry.patientEmail || '').trim().toLowerCase(),
+      rating: Number(entry.rating || 5),
+      clarityRating: Number(entry.clarityRating || 5),
+      nps: Number(entry.nps ?? 10),
+      improvementComment: String(entry.improvementComment || '').trim(),
+      reviewQuote: String(entry.reviewQuote || '').trim(),
+      allowPublish: Boolean(entry.allowPublish),
+      submittedAt: new Date().toISOString()
+    };
+    const idx = surveys.findIndex(s => s.folio === clean.folio);
+    if (idx >= 0) surveys[idx] = clean;
+    else surveys.push(clean);
+    this.write(this.KEYS.surveys, surveys);
+    return clean;
+  },
+
+  // Genera URL de Google Calendar y contenido de invitación .ics para cualquier reserva
+  buildCalendarInviteData(booking) {
+    const y = Number(booking.year || 2026);
+    const m = booking.month !== undefined ? Number(booking.month) : 10;
+    const d = Number(booking.day || 12);
+    const [hh] = String(booking.time || '13:00').split(':').map(Number);
+    const yy = String(y);
+    const mm = String(m + 1).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
+    const start = `${yy}${mm}${dd}T${String(hh).padStart(2, '0')}0000`;
+    const end = `${yy}${mm}${dd}T${String(hh + 1).padStart(2, '0')}0000`;
+    const summary = `${booking.typeLabel || this.TYPES[booking.type] || 'Consulta'} - Lic. Valeria de la Torre`;
+    const location = booking.modalityLabel || this.MODALITIES[booking.modality] || '';
+    const details = `Reserva Confirmada (${booking.folio})\nPaciente: ${booking.patientName}\nEnfoque: ${booking.focus || 'Valoración General'}\nModalidad: ${location}`;
+    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${start}/${end}&ctz=America/Mexico_City&details=${encodeURIComponent(details)}&location=${encodeURIComponent(location)}`;
+    const icsContent = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Valeria de la Torre//Nutricion Hormonal Femenina//ES',
+      'BEGIN:VEVENT',
+      `UID:${booking.folio}@valeriadelatorre.com`,
+      `DTSTAMP:${start}`,
+      `DTSTART;TZID=America/Mexico_City:${start}`,
+      `DTEND;TZID=America/Mexico_City:${end}`,
+      `SUMMARY:${summary}`,
+      `DESCRIPTION:${details.replace(/\n/g, '\\n')}`,
+      `LOCATION:${location}`,
+      'STATUS:CONFIRMED',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+    return { gcalUrl, icsContent, filename: `Reserva-${booking.folio}-Valeria-Nutricion.ics` };
   },
 
   // Tarifas oficiales
@@ -1500,21 +1652,53 @@ const VDT = {
       this.write(this.KEYS.responses, this.defaultDemoResponses());
     }
 
+    if (!this.read(this.KEYS.surveys, null)) {
+      this.write(this.KEYS.surveys, [
+        {
+          id: 'sv-demo-1',
+          folio: 'VT-8410',
+          patientName: 'Ana Sofía Martínez',
+          patientEmail: 'anasofia.mtz@gmail.com',
+          rating: 5,
+          clarityRating: 5,
+          nps: 10,
+          improvementComment: 'Me encantaría recibir también una lista rápida de compras del súper en PDF.',
+          reviewQuote: 'Valeria explica todo con muchísima claridad y empatía; me sentí escuchada desde el primer minuto.',
+          allowPublish: true,
+          submittedAt: new Date(Date.now() - 5 * 86400000).toISOString()
+        }
+      ]);
+    }
+
     if (this.read(this.KEYS.bookings, null)) return;
 
-    const mk = (folio, name, email, phone, type, modality, focus, day, time, createdDaysAgo) => ({
+    const mk = (folio, name, email, phone, type, modality, focus, day, time, createdDaysAgo, completed = false, clinicalNotes = '') => ({
       folio, patientName: name, patientEmail: email, patientPhone: phone,
       type, typeLabel: this.TYPES[type],
       modality, modalityLabel: this.MODALITIES[modality],
-      focus, day, dateLabel: `${day} Nov 2026`, time,
+      focus, year: 2026, month: 10, day, dateLabel: `${day} Nov 2026`, time,
       price: this.getPrice(modality, type),
       status: 'pagado',
+      completed,
+      clinicalNotes,
+      completedAt: completed ? new Date(Date.now() - Math.max(1, createdDaysAgo - 1) * 86400000).toISOString() : null,
+      surveySentAt: completed ? new Date(Date.now() - Math.max(1, createdDaysAgo - 1) * 86400000).toISOString() : null,
       createdAt: new Date(Date.now() - createdDaysAgo * 86400000).toISOString()
     });
 
     const bookings = [
-      mk('VT-8410', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034', 'primera', 'virtual', 'SOP y Resistencia a la Insulina', 5, '13:00', 9),
-      mk('VT-8425', 'Valeria Hernández Ruiz', 'val.hernandez@outlook.com', '+52 33 1920 4412', 'primera', 'presencial', 'Salud Tiroidea y Energía', 5, '16:00', 8),
+      mk(
+        'VT-8410', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034',
+        'primera', 'virtual', 'SOP y Resistencia a la Insulina', 5, '13:00', 9,
+        true,
+        'Aumentar proteína en desayuno (25g), incluir caminata de 20 min post-comida principal, registrar energía y calidad de sueño durante 3 semanas y traer perfil tiroideo actualizado para la siguiente sesión.'
+      ),
+      mk(
+        'VT-8425', 'Valeria Hernández Ruiz', 'val.hernandez@outlook.com', '+52 33 1920 4412',
+        'primera', 'presencial', 'Salud Tiroidea y Energía', 5, '16:00', 8,
+        true,
+        'Plan antiinflamatorio fase 1, hidratación mínima de 2L/día y registro semanal de síntomas digestivos antes del seguimiento.'
+      ),
       mk('VT-8451', 'Carolina Vega Soto', 'caro.vega@gmail.com', '+52 81 8392 7710', 'primera', 'virtual', 'Ciclo Menstrual y Fertilidad', 12, '14:00', 6),
       mk('VT-8478', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034', 'seguimiento', 'virtual', 'SOP y Resistencia a la Insulina', 12, '19:00', 3),
       mk('VT-8489', 'Daniela Castillo Mora', 'dcastillo.mora@gmail.com', '+52 55 6723 8911', 'primera', 'presencial', 'Valoración General', 13, '17:00', 2)

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261115-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261220-1" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -62,6 +62,11 @@
     .appt { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem; padding: 0.9rem 1rem; border: 1px solid rgba(167,114,55,0.2); border-radius: 12px; margin-bottom: 0.6rem; background: #FEFAFA; }
     .pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
     .error { color: #A93B3B; font-size: 0.84rem; margin-top: 0.8rem; display: none; }
+    .star-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .star-row label { cursor: pointer; font-size: 1.55rem; color: #D7CEBF; transition: color 0.15s, transform 0.15s; user-select: none; }
+    .star-row label:hover { transform: scale(1.1); }
+    .star-row label.lit { color: #C78E3D; }
+    .star-row input { display: none; }
   </style>
 </head>
 <body>
@@ -94,8 +99,10 @@
         <button type="submit" class="btn-primary" style="width: 100%; margin-top: 1.4rem;">Entrar a mi portal →</button>
         <div id="login-error" class="error">No encontramos una reserva pagada con ese correo y folio.</div>
       </form>
-      <p style="font-size: 0.76rem; color: var(--color-sage-dark); text-align: center; margin-top: 1.2rem;">
-        Demo: <code>anasofia.mtz@gmail.com</code> / <code>VT-8410</code> · o <code>dcastillo.mora@gmail.com</code> / <code>VT-8489</code> (cuestionario pendiente)
+      <p style="font-size: 0.74rem; color: var(--color-sage-dark); text-align: center; margin-top: 1.2rem; line-height: 1.55;">
+        Demo:<br />
+        <code>val.hernandez@outlook.com</code> / <code>VT-8425</code> (consulta terminada: encuesta y seguimiento listos)<br />
+        <code>anasofia.mtz@gmail.com</code> / <code>VT-8410</code> · <code>dcastillo.mora@gmail.com</code> / <code>VT-8489</code> (cuestionario pendiente)
       </p>
     </section>
 
@@ -115,6 +122,13 @@
         <div id="reschedule-success-banner" style="display:none; background:#E3EFE6; border:1px solid #83917B; color:#253B2E; padding:0.9rem 1.1rem; border-radius:12px; font-size:0.86rem; font-weight:600; margin-bottom:1rem;"></div>
         <div id="appointments-list"></div>
       </div>
+
+      <!-- Encuesta de Satisfacción (aparece cuando la nutrióloga marca una consulta como terminada) -->
+      <div id="survey-card" class="card anim" style="display: none; margin-bottom: 1.5rem; border: 1.5px solid #DEB074; background: #FFFDF8;"></div>
+
+      <!-- Consulta de Seguimiento (exclusivo en Mi Portal; habilitado solo tras cierre de la cita anterior) -->
+      <div id="followup-success-banner" class="card anim" style="display: none; margin-bottom: 1.5rem; background: linear-gradient(135deg, #253B2E 0%, #3D5540 100%); color: #FEFAFA;"></div>
+      <div id="followup-card" class="card anim" style="display: none; margin-bottom: 1.5rem;"></div>
 
       <!-- Cuestionario -->
       <div id="questionnaire-card" class="card anim" style="display: none;">
@@ -146,10 +160,12 @@
     </section>
   </main>
 
-  <script src="js/store.js?v=20261115-1"></script>
+  <script src="js/store.js?v=20261220-1"></script>
   <script>
     let session = null;
     const patientCalState = {}; // { [folio]: { year, month, day, time } }
+    const followUpCalState = { modality: 'virtual', year: 2026, month: 10, day: 17, time: '13:00' };
+    let lastFollowUpInvite = null;
 
     function findPaidBookings(email) {
       return VDT.read(VDT.KEYS.bookings, []).filter(b => b.patientEmail.toLowerCase() === email && b.status === 'pagado');
@@ -210,6 +226,22 @@
           </div>
         ` : '';
 
+        const pillBg = b.rescheduleAllowed ? '#FFF4E0' : (b.completed ? '#E3EFE6' : '#EEF3FA');
+        const pillColor = b.rescheduleAllowed ? '#8C5820' : (b.completed ? '#253B2E' : '#284B7A');
+        const pillText = b.rescheduleAllowed
+          ? 'Cambio de Fecha Habilitado'
+          : (b.completed ? `✓ Consulta Terminada · ${b.folio}` : `✓ Confirmada · ${b.folio}`);
+
+        const notesBox = (b.completed && b.clinicalNotes) ? `
+          <div style="width:100%; margin-top:0.7rem; padding:0.9rem 1.05rem; background:#F4F8F4; border-left:4px solid #3D5540; border-radius:10px; font-size:0.83rem; color:#253B2E;">
+            <div style="font-weight:700; margin-bottom:0.25rem; display:flex; align-items:center; gap:0.4rem;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#3D5540" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+              <span>Indicaciones y plan de tu consulta (Lic. Valeria)</span>
+            </div>
+            <div style="white-space:pre-line; line-height:1.5;">${esc(b.clinicalNotes)}</div>
+          </div>
+        ` : '';
+
         return `
           <div class="appt">
             <div>
@@ -219,15 +251,19 @@
             </div>
             <div style="text-align: right;">
               <div style="font-weight: 700; color: var(--color-pine);">${b.dateLabel} · ${VDT.slotLabel(b.time)} hrs</div>
-              <span class="pill" style="background: ${b.rescheduleAllowed ? '#FFF4E0' : '#E3EFE6'}; color: ${b.rescheduleAllowed ? '#8C5820' : '#253B2E'};">
-                ${b.rescheduleAllowed ? 'Cambio de Fecha Habilitado' : '✓ Confirmada · ' + b.folio}
+              <span class="pill" style="background: ${pillBg}; color: ${pillColor};">
+                ${pillText}
               </span>
             </div>
+            ${notesBox}
             ${rescheduleBox}
           </div>`;
       }).join('');
 
       bookings.filter(b => b.rescheduleAllowed).forEach(b => renderPatientRescheduleCalendar(b.folio));
+
+      renderSurveySection(bookings);
+      renderFollowUpSection(bookings);
 
       const hasFirst = bookings.some(b => b.type === 'primera');
       const responses = VDT.read(VDT.KEYS.responses, []);
@@ -367,6 +403,317 @@
     function esc(s) {
       return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
+
+    /* ----------------------------------------------------------------------
+       Encuesta de Satisfacción (tras finalizar consulta la nutrióloga)
+       ---------------------------------------------------------------------- */
+    function renderSurveySection(bookings) {
+      const card = document.getElementById('survey-card');
+      if (!card) return;
+      const pendingSurveyBooking = bookings.find(b => b.completed && !VDT.getSurveyForFolio(b.folio));
+      if (!pendingSurveyBooking) {
+        card.style.display = 'none';
+        return;
+      }
+
+      card.style.display = 'block';
+      const starInputs = (name, def = 5) => [1, 2, 3, 4, 5].map(n => `
+        <label class="${n <= def ? 'lit' : ''}" data-star-group="${name}" data-star-val="${n}">
+          <input type="radio" name="${name}" value="${n}" ${n === def ? 'checked' : ''} />★
+        </label>
+      `).join('');
+
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.4rem;">
+          <h2 style="font-size:1.5rem; margin:0; display:flex; align-items:center; gap:0.5rem;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A77237" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Encuesta de Satisfacción</span>
+          </h2>
+          <span class="pill" style="background:#FFF4E0; color:#8C5820;">Cita ${esc(pendingSurveyBooking.folio)} · ${esc(pendingSurveyBooking.dateLabel)}</span>
+        </div>
+        <p style="font-size:0.86rem; color:#4A5B4F; margin:0 0 1.1rem;">
+          Tu opinión nos ayuda a mejorar continuamente. Cuéntanos cómo te sentiste en tu consulta con la Lic. Valeria.
+        </p>
+        <form id="satisfaction-survey-form">
+          <div style="margin-bottom:0.95rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Calificación general de tu consulta *</label>
+            <div class="star-row" id="star-rating-row">${starInputs('sv_rating', 5)}</div>
+          </div>
+
+          <div style="margin-bottom:0.95rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Claridad de explicaciones y trato *</label>
+            <div class="star-row" id="star-clarity-row">${starInputs('sv_clarity', 5)}</div>
+          </div>
+
+          <div style="margin-bottom:0.95rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.35rem;">¿Qué tan probable es que recomiendes a la Lic. Valeria? (0 a 10) *</label>
+            <div class="scale" style="grid-template-columns:repeat(auto-fit, minmax(34px, 1fr));">
+              ${Array.from({ length: 11 }, (_, n) => `<label><input type="radio" name="sv_nps" value="${n}" ${n === 10 ? 'checked' : ''} /><span>${n}</span></label>`).join('')}
+            </div>
+          </div>
+
+          <div style="margin-bottom:0.95rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block;">¿Hay algún área de mejora o sugerencia para hacer mejor tu experiencia?</label>
+            <textarea name="sv_improve" class="form-input" rows="2" placeholder="Cuéntanos qué podríamos mejorar (opcional)..."></textarea>
+          </div>
+
+          <div style="margin-bottom:0.8rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block;">Comentario o reseña de tu experiencia (opcional)</label>
+            <textarea name="sv_review" class="form-input" rows="2" placeholder="Comparte brevemente cómo te sentiste en tu consulta..."></textarea>
+          </div>
+
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:0.81rem; color:#4A5B4F; cursor:pointer; margin-bottom:1.1rem;">
+            <input type="checkbox" name="sv_publish" style="accent-color:#3D5540; margin-top:0.2rem;" />
+            <span>Autorizo que la Lic. Valeria pueda compartir mi comentario en la sección de reseñas de su página web (solo con mi primer nombre).</span>
+          </label>
+
+          <button type="submit" class="btn-gold" style="width:100%;">Enviar mi evaluación →</button>
+        </form>
+      `;
+
+      // Interactividad visual de estrellas
+      ['sv_rating', 'sv_clarity'].forEach(group => {
+        card.querySelectorAll(`[data-star-group="${group}"]`).forEach(lbl => {
+          lbl.addEventListener('click', () => {
+            const val = Number(lbl.dataset.starVal);
+            card.querySelectorAll(`[data-star-group="${group}"]`).forEach(other => {
+              other.classList.toggle('lit', Number(other.dataset.starVal) <= val);
+            });
+          });
+        });
+      });
+
+      document.getElementById('satisfaction-survey-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const rating = Number((form.querySelector('input[name="sv_rating"]:checked') || {}).value || 5);
+        const clarityRating = Number((form.querySelector('input[name="sv_clarity"]:checked') || {}).value || 5);
+        const nps = Number((form.querySelector('input[name="sv_nps"]:checked') || {}).value ?? 10);
+        const improvementComment = (form.querySelector('[name="sv_improve"]') || {}).value?.trim() || '';
+        const reviewQuote = (form.querySelector('[name="sv_review"]') || {}).value?.trim() || '';
+        const allowPublish = Boolean((form.querySelector('[name="sv_publish"]') || {}).checked);
+
+        VDT.saveSurvey({
+          folio: pendingSurveyBooking.folio,
+          patientName: session.name,
+          patientEmail: session.email,
+          rating,
+          clarityRating,
+          nps,
+          improvementComment,
+          reviewQuote,
+          allowPublish
+        });
+
+        card.innerHTML = `
+          <div style="text-align:center; padding:0.6rem 0;">
+            <div style="font-size:1.35rem; font-family:var(--font-heading); font-weight:700; color:var(--color-pine); margin-bottom:0.3rem;">¡Muchas gracias por tu evaluación!</div>
+            <p style="margin:0; font-size:0.86rem; color:#4A5B4F;">Tu respuesta fue enviada a la Lic. Valeria de la Torre para seguir mejorando tu atención.</p>
+          </div>
+        `;
+      });
+    }
+
+    /* ----------------------------------------------------------------------
+       Consulta de Seguimiento (exclusiva en Mi Portal tras cierre clínico)
+       ---------------------------------------------------------------------- */
+    window.changeFollowUpModality = function(val) {
+      followUpCalState.modality = val === 'presencial' ? 'presencial' : 'virtual';
+      renderFollowUpCalendar();
+    };
+
+    window.changeFollowUpMonth = function(delta) {
+      let y = followUpCalState.year;
+      let m = followUpCalState.month + delta;
+      if (m > 11) { m = 0; y += 1; }
+      if (m < 0)  { m = 11; y -= 1; }
+      if (y < 2026 || (y === 2026 && m < 10)) return;
+      followUpCalState.year = y;
+      followUpCalState.month = m;
+      const avail = VDT.getAvailableDaysForMonth(y, m);
+      followUpCalState.day = avail[0] || 1;
+      renderFollowUpCalendar();
+    };
+
+    window.selectFollowUpDay = function(dayNum) {
+      followUpCalState.day = Number(dayNum);
+      renderFollowUpCalendar();
+    };
+
+    window.selectFollowUpTime = function(hr) {
+      followUpCalState.time = hr;
+      renderFollowUpCalendar();
+    };
+
+    window.downloadFollowUpICS = function() {
+      if (!lastFollowUpInvite) return;
+      const blob = new Blob([lastFollowUpInvite.icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = lastFollowUpInvite.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+
+    function renderFollowUpSection(bookings) {
+      const card = document.getElementById('followup-card');
+      if (!card) return;
+      const fStatus = VDT.canBookFollowUp(session.email);
+      card.style.display = 'block';
+
+      if (!fStatus.allowed) {
+        const pendingFolio = fStatus.pendingBooking ? ` (${esc(fStatus.pendingBooking.folio)})` : '';
+        card.innerHTML = `
+          <div style="display:flex; align-items:flex-start; gap:0.85rem;">
+            <div style="width:42px; height:42px; border-radius:12px; background:#F4EFE8; border:1px solid rgba(167,114,55,0.3); display:inline-flex; align-items:center; justify-content:center; color:#8C5820; flex-shrink:0;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <div>
+              <h2 style="font-size:1.35rem; margin:0 0 0.25rem; color:var(--color-forest);">Consulta de Seguimiento</h2>
+              <p style="margin:0; font-size:0.85rem; color:#4A5B4F; line-height:1.5;">
+                Tu Consulta de Seguimiento aún no está habilitada. Se desbloqueará automáticamente en cuanto la Lic. Valeria marque tu consulta actual<strong>${pendingFolio}</strong> como terminada y registre tus indicaciones y tareas.
+              </p>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Inicializar primer día disponible si el actual no aplica
+      const avail = VDT.getAvailableDaysForMonth(followUpCalState.year, followUpCalState.month);
+      if (avail.length && !avail.includes(followUpCalState.day)) {
+        followUpCalState.day = avail[avail.length - 1] || avail[0];
+      }
+
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.4rem;">
+          <h2 style="font-size:1.45rem; margin:0; display:flex; align-items:center; gap:0.5rem;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5540" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>Agendar mi Consulta de Seguimiento</span>
+          </h2>
+          <span class="pill" style="background:#E3EFE6; color:#253B2E;">✓ Habilitada</span>
+        </div>
+        <p style="font-size:0.85rem; color:#4A5B4F; margin:0 0 1rem;">
+          La Lic. Valeria ya cerró tu consulta anterior y dejó tus indicaciones. Elige tu modalidad, fecha y horario para tu próxima sesión de control.
+        </p>
+        <div style="margin-bottom:1rem;">
+          <label style="font-size:0.78rem; font-weight:700; text-transform:uppercase; color:var(--color-pine);">Modalidad del seguimiento</label>
+          <select id="followup-modality-select" class="form-input" onchange="changeFollowUpModality(this.value)">
+            <option value="virtual" ${followUpCalState.modality === 'virtual' ? 'selected' : ''}>Virtual (Google Meet) · $400 MXN</option>
+            <option value="presencial" ${followUpCalState.modality === 'presencial' ? 'selected' : ''}>Presencial en Consultorio · $750 MXN</option>
+          </select>
+        </div>
+        <div id="followup-cal-mount"></div>
+      `;
+      renderFollowUpCalendar();
+    }
+
+    function renderFollowUpCalendar() {
+      const mount = document.getElementById('followup-cal-mount');
+      if (!mount) return;
+      const { year: y, month: m, day: selDay, time: selTime, modality } = followUpCalState;
+      const availDays = VDT.getAvailableDaysForMonth(y, m);
+      const totalDays = VDT.daysInMonth(y, m);
+      const startDow = VDT.firstWeekday(y, m);
+      const taken = VDT.getBlockedForDate(y, m, selDay);
+      if (taken.includes(selTime)) {
+        const freeHr = VDT.HOURS.find(h => !taken.includes(h));
+        if (freeHr) followUpCalState.time = freeHr;
+      }
+      const price = VDT.getPrice(modality, 'seguimiento');
+
+      let calCells = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
+        .map(h => `<div style="text-align:center; font-size:0.65rem; font-weight:700; color:#83917B; padding-bottom:0.2rem;">${h}</div>`).join('');
+      for (let e = 0; e < startDow; e++) calCells += `<div></div>`;
+      for (let d = 1; d <= totalDays; d++) {
+        const dayTaken = VDT.getBlockedForDate(y, m, d);
+        const isAvail = availDays.includes(d) && dayTaken.length < VDT.HOURS.length;
+        const isSel = d === selDay && isAvail;
+        calCells += `
+          <button type="button" ${isAvail ? `onclick="selectFollowUpDay(${d})"` : 'disabled'}
+            style="padding:0.48rem 0.15rem; border-radius:9px; font-size:0.8rem; font-weight:${isSel ? '700' : '600'}; cursor:${isAvail ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : (isAvail ? 'rgba(37,59,46,0.28)' : 'rgba(131,145,123,0.25)')}; background:${isSel ? '#253B2E' : (isAvail ? '#FFFFFF' : '#F2EFE9')}; color:${isSel ? '#FEFAFA' : (isAvail ? '#253B2E' : '#B0B8AC')};">
+            ${d}
+          </button>`;
+      }
+
+      const hourBtns = VDT.HOURS.map(hr => {
+        const isBusy = taken.includes(hr);
+        const isSel = followUpCalState.time === hr && !isBusy;
+        return `
+          <button type="button" ${!isBusy ? `onclick="selectFollowUpTime('${hr}')"` : 'disabled'}
+            style="padding:0.5rem 0.4rem; border-radius:9px; font-size:0.75rem; font-weight:600; cursor:${!isBusy ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : 'rgba(167,114,55,0.3)'}; background:${isSel ? '#253B2E' : (isBusy ? '#F2EFE9' : '#FFFFFF')}; color:${isSel ? '#FEFAFA' : (isBusy ? '#A8B0A4' : '#253B2E')};">
+            ${VDT.slotLabel(hr)}${isBusy ? ' (Ocup.)' : ''}
+          </button>`;
+      }).join('');
+
+      mount.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1rem; align-items:start;">
+          <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.28); border-radius:14px; padding:0.85rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
+              <button type="button" onclick="changeFollowUpMonth(-1)" style="border:1px solid rgba(167,114,55,0.35); background:#FFFFFF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">◀</button>
+              <strong style="font-family:var(--font-heading); font-size:1.15rem; color:#253B2E;">${VDT.MONTH_NAMES[m]} ${y}</strong>
+              <button type="button" onclick="changeFollowUpMonth(1)" style="border:1px solid rgba(167,114,55,0.35); background:#FFFFFF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">▶</button>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:0.32rem;">${calCells}</div>
+          </div>
+
+          <div>
+            <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#253B2E; margin-bottom:0.45rem;">
+              Horarios para el <span style="color:#A77237;">${VDT.formatShortDate(y, m, selDay)}</span>:
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-bottom:0.85rem;">${hourBtns}</div>
+            <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.25); border-radius:12px; padding:0.75rem 0.9rem; font-size:0.82rem; margin-bottom:0.75rem;">
+              <div><strong>Fecha elegida:</strong> ${VDT.formatFullDate(y, m, selDay)} · ${VDT.slotLabel(followUpCalState.time)} hrs</div>
+              <div><strong>Total a pagar:</strong> <span style="color:#A77237; font-weight:700;">$${price} MXN</span></div>
+            </div>
+            <button type="button" onclick="confirmFollowUpBooking()" class="btn-gold" style="width:100%; font-size:0.86rem;">
+              Pagar y Agendar mi Seguimiento →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    window.confirmFollowUpBooking = function() {
+      const bookings = findPaidBookings(session.email);
+      const last = bookings[bookings.length - 1] || {};
+      const res = VDT.bookFollowUp({
+        patientEmail: session.email,
+        patientName: session.name,
+        patientPhone: last.patientPhone || '',
+        modality: followUpCalState.modality,
+        focus: last.focus || 'Seguimiento de Plan',
+        year: followUpCalState.year,
+        month: followUpCalState.month,
+        day: followUpCalState.day,
+        time: followUpCalState.time
+      });
+      if (!res.ok) {
+        alert(res.error);
+        return;
+      }
+      const b = res.booking;
+      lastFollowUpInvite = VDT.buildCalendarInviteData(b);
+
+      const banner = document.getElementById('followup-success-banner');
+      banner.style.display = 'block';
+      banner.innerHTML = `
+        <div style="font-size:0.75rem; font-weight:700; color:#EBBE7C; text-transform:uppercase; letter-spacing:0.08em;">✓ Pago Aprobado · Folio ${esc(b.folio)}</div>
+        <h3 style="color:#FEFAFA; font-size:1.5rem; margin:0.25rem 0 0.35rem;">¡Tu Consulta de Seguimiento está confirmada!</h3>
+        <p style="margin:0 0 0.9rem; font-size:0.86rem; color:#DCE5DB;">
+          ${esc(b.dateLabel)} · ${VDT.slotLabel(b.time)} hrs (${esc(b.modalityLabel)}). Enviamos a tu correo (<strong>${esc(session.email)}</strong>) tu confirmación y la invitación de calendario.
+        </p>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+          <a href="${lastFollowUpInvite.gcalUrl}" target="_blank" class="btn-gold" style="padding:0.6rem 1.1rem; font-size:0.8rem; text-decoration:none;">Agregar a Google Calendar</a>
+          <button type="button" onclick="downloadFollowUpICS()" class="btn-outline" style="border-color:#EBBE7C; color:#EBBE7C; padding:0.6rem 1.1rem; font-size:0.8rem;">Descargar Invitación .ICS</button>
+        </div>
+      `;
+      renderPatient();
+      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
 
     function renderQuestionnaire() {
       const q = VDT.getQuestionnaire();
@@ -626,12 +973,24 @@
       if (urlFolio) document.getElementById('login-folio').value = urlFolio;
       if (urlEmail && urlFolio) {
         login();
+        if (params.get('encuesta') === '1') {
+          setTimeout(() => {
+            const sv = document.getElementById('survey-card');
+            if (sv && sv.style.display !== 'none') sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 200);
+        }
         return;
       }
       const stored = sessionStorage.getItem(VDT.KEYS.session);
       if (stored) {
         session = JSON.parse(stored);
         renderPatient();
+        if (params.get('encuesta') === '1') {
+          setTimeout(() => {
+            const sv = document.getElementById('survey-card');
+            if (sv && sv.style.display !== 'none') sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 200);
+        }
       }
     })();
   </script>
