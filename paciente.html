@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261220-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261221-1" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -160,11 +160,12 @@
     </section>
   </main>
 
-  <script src="js/store.js?v=20261220-1"></script>
+  <script src="js/store.js?v=20261221-1"></script>
   <script>
     let session = null;
     const patientCalState = {}; // { [folio]: { year, month, day, time } }
-    const followUpCalState = { modality: 'virtual', year: 2026, month: 10, day: 17, time: '13:00' };
+    const _firstBook = VDT.getFirstBookableDate();
+    const followUpCalState = { modality: 'virtual', year: _firstBook.year, month: _firstBook.month, day: _firstBook.day, time: _firstBook.time };
     let lastFollowUpInvite = null;
 
     function findPaidBookings(email) {
@@ -200,11 +201,8 @@
 
       document.getElementById('appointments-list').innerHTML = bookings.map(b => {
         if (!patientCalState[b.folio]) {
-          const y = Number(b.year || 2026);
-          const m = b.month !== undefined ? Number(b.month) : 10;
-          const avail = VDT.getAvailableDaysForMonth(y, m);
-          const defDay = avail.find(d => d !== Number(b.day)) || avail[0] || 12;
-          patientCalState[b.folio] = { year: y, month: m, day: defDay, time: b.time || '13:00' };
+          const fb = VDT.getFirstBookableDate();
+          patientCalState[b.folio] = { year: fb.year, month: fb.month, day: fb.day, time: fb.time };
         }
 
         const rescheduleBox = b.rescheduleAllowed ? `
@@ -290,11 +288,20 @@
       let m = st.month + delta;
       if (m > 11) { m = 0; y += 1; }
       if (m < 0)  { m = 11; y -= 1; }
-      if (y < 2026 || (y === 2026 && m < 10)) return;
+      if (VDT.isPastMonth(y, m)) return;
       st.year = y;
       st.month = m;
-      const avail = VDT.getAvailableDaysForMonth(y, m);
-      st.day = avail[0] || 1;
+      const t = VDT.getTodayParts();
+      const total = VDT.daysInMonth(y, m);
+      const startDay = (y === t.year && m === t.month) ? t.day : 1;
+      let pickDay = startDay;
+      for (let d = startDay; d <= total; d++) {
+        if (VDT.getBookableHoursForDate(y, m, d).length > 0) {
+          pickDay = d;
+          break;
+        }
+      }
+      st.day = pickDay;
       renderPatientRescheduleCalendar(folio);
     };
 
@@ -317,40 +324,54 @@
       const st = patientCalState[folio];
       if (!mount || !st) return;
 
-      const { year: y, month: m, day: selDay, time: selTime } = st;
-      const availDays = VDT.getAvailableDaysForMonth(y, m);
+      const t = VDT.getTodayParts();
+      if (VDT.isPastMonth(st.year, st.month)) {
+        const fb = VDT.getFirstBookableDate();
+        st.year = fb.year; st.month = fb.month; st.day = fb.day; st.time = fb.time;
+      }
+      const { year: y, month: m, day: selDay } = st;
       const totalDays = VDT.daysInMonth(y, m);
       const startDow  = VDT.firstWeekday(y, m);
+      const availDays = VDT.getAvailableDaysForMonth(y, m);
       const taken     = VDT.getBlockedForDate(y, m, selDay);
+      const bookable  = VDT.getBookableHoursForDate(y, m, selDay);
 
-      if (taken.includes(selTime)) {
-        const freeHr = VDT.HOURS.find(h => !taken.includes(h));
-        if (freeHr) st.time = freeHr;
+      if (bookable.length > 0 && !bookable.includes(st.time)) {
+        st.time = bookable[0];
       }
+
+      let py = y, pm = m - 1;
+      if (pm < 0) { pm = 11; py -= 1; }
+      const disablePrev = VDT.isPastMonth(py, pm);
 
       let calCells = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
         .map(h => `<div style="text-align:center; font-size:0.65rem; font-weight:700; color:#83917B; padding-bottom:0.2rem;">${h}</div>`).join('');
 
       for (let e = 0; e < startDow; e++) calCells += `<div></div>`;
       for (let d = 1; d <= totalDays; d++) {
-        const dayTaken = VDT.getBlockedForDate(y, m, d);
-        const isAvail = availDays.includes(d) && dayTaken.length < VDT.HOURS.length;
+        const isAvail = VDT.getBookableHoursForDate(y, m, d).length > 0;
         const isSel = d === selDay && isAvail;
+        const isToday = (y === t.year && m === t.month && d === t.day);
         calCells += `
           <button type="button" ${isAvail ? `onclick="selectPatientCalDay('${folio}', ${d})"` : 'disabled'}
-            style="padding:0.48rem 0.15rem; border-radius:9px; font-size:0.8rem; font-weight:${isSel ? '700' : '600'}; cursor:${isAvail ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : (isAvail ? 'rgba(37,59,46,0.28)' : 'rgba(131,145,123,0.25)')}; background:${isSel ? '#253B2E' : (isAvail ? '#FFFFFF' : '#F2EFE9')}; color:${isSel ? '#FEFAFA' : (isAvail ? '#253B2E' : '#B0B8AC')};">
+            title="${isToday ? 'Hoy' : ''}"
+            style="padding:0.48rem 0.15rem; border-radius:9px; font-size:0.8rem; font-weight:${isSel ? '700' : '600'}; cursor:${isAvail ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : (isToday ? '#A77237' : (isAvail ? 'rgba(37,59,46,0.28)' : 'rgba(131,145,123,0.25)'))}; background:${isSel ? '#253B2E' : (isAvail ? '#FFFFFF' : '#F2EFE9')}; color:${isSel ? '#FEFAFA' : (isAvail ? '#253B2E' : '#B0B8AC')};">
             ${d}
           </button>
         `;
       }
 
+      const dayEnabled = availDays.includes(selDay) && !VDT.isPastDate(y, m, selDay);
       const hourBtns = VDT.HOURS.map(hr => {
         const isBusy = taken.includes(hr);
-        const isSel  = st.time === hr && !isBusy;
+        const isTooSoon = !isBusy && VDT.isSlotTooSoon(y, m, selDay, hr);
+        const isDisabled = !dayEnabled || isBusy || isTooSoon;
+        const isSel  = st.time === hr && !isDisabled;
+        const lbl = isBusy ? `${VDT.slotLabel(hr)} (Ocup.)` : (isTooSoon || !dayEnabled ? `${hr} (No disp.)` : VDT.slotLabel(hr));
         return `
-          <button type="button" ${!isBusy ? `onclick="selectPatientCalTime('${folio}', '${hr}')"` : 'disabled'}
-            style="padding:0.5rem 0.4rem; border-radius:9px; font-size:0.75rem; font-weight:600; cursor:${!isBusy ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : 'rgba(167,114,55,0.3)'}; background:${isSel ? '#253B2E' : (isBusy ? '#F2EFE9' : '#FFFFFF')}; color:${isSel ? '#FEFAFA' : (isBusy ? '#A8B0A4' : '#253B2E')};">
-            ${VDT.slotLabel(hr)}${isBusy ? ' (Ocup.)' : ''}
+          <button type="button" ${!isDisabled ? `onclick="selectPatientCalTime('${folio}', '${hr}')"` : 'disabled'}
+            style="padding:0.5rem 0.4rem; border-radius:9px; font-size:0.75rem; font-weight:600; cursor:${!isDisabled ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : 'rgba(167,114,55,0.3)'}; background:${isSel ? '#253B2E' : (isDisabled ? '#F2EFE9' : '#FFFFFF')}; color:${isSel ? '#FEFAFA' : (isDisabled ? '#A8B0A4' : '#253B2E')};">
+            ${lbl}
           </button>
         `;
       }).join('');
@@ -359,7 +380,7 @@
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:1rem; align-items:start;">
           <div style="background:#FFFFFF; border:1px solid rgba(167,114,55,0.28); border-radius:14px; padding:0.85rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
-              <button type="button" onclick="changePatientCalMonth('${folio}', -1)" style="border:1px solid rgba(167,114,55,0.35); background:#FAF6F0; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">◀</button>
+              <button type="button" ${disablePrev ? 'disabled' : `onclick="changePatientCalMonth('${folio}', -1)"`} style="border:1px solid rgba(167,114,55,0.35); background:#FAF6F0; border-radius:8px; width:28px; height:28px; cursor:${disablePrev ? 'not-allowed' : 'pointer'}; opacity:${disablePrev ? '0.4' : '1'}; font-weight:700;">◀</button>
               <strong style="font-family:var(--font-heading); font-size:1.15rem; color:#253B2E;">${VDT.MONTH_NAMES[m]} ${y}</strong>
               <button type="button" onclick="changePatientCalMonth('${folio}', 1)" style="border:1px solid rgba(167,114,55,0.35); background:#FAF6F0; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">▶</button>
             </div>
@@ -370,7 +391,7 @@
 
           <div>
             <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#253B2E; margin-bottom:0.45rem;">
-              Horarios disponibles para el <span style="color:#A77237;">${VDT.formatShortDate(y, m, selDay)}</span>:
+              Horarios disponibles para el <span style="color:#A77237;">${VDT.formatShortDate(y, m, selDay)}</span> (mín. 2h antes si es hoy):
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-bottom:0.85rem;">
               ${hourBtns}
@@ -378,7 +399,7 @@
             <div style="font-size:0.8rem; color:#253B2E; margin-bottom:0.6rem;">
               <strong>Nueva fecha elegida:</strong> ${VDT.formatFullDate(y, m, selDay)} · ${VDT.slotLabel(st.time)} hrs
             </div>
-            <button type="button" onclick="confirmPatientReschedule('${folio}')" class="btn-primary" style="padding:0.68rem 1rem; font-size:0.8rem; width:100%;">
+            <button type="button" ${bookable.includes(st.time) ? `onclick="confirmPatientReschedule('${folio}')"` : 'disabled'} class="btn-primary" style="padding:0.68rem 1rem; font-size:0.8rem; width:100%;">
               Confirmar mi Nueva Fecha y Horario →
             </button>
           </div>
@@ -527,11 +548,20 @@
       let m = followUpCalState.month + delta;
       if (m > 11) { m = 0; y += 1; }
       if (m < 0)  { m = 11; y -= 1; }
-      if (y < 2026 || (y === 2026 && m < 10)) return;
+      if (VDT.isPastMonth(y, m)) return;
       followUpCalState.year = y;
       followUpCalState.month = m;
-      const avail = VDT.getAvailableDaysForMonth(y, m);
-      followUpCalState.day = avail[0] || 1;
+      const t = VDT.getTodayParts();
+      const total = VDT.daysInMonth(y, m);
+      const startDay = (y === t.year && m === t.month) ? t.day : 1;
+      let pickDay = startDay;
+      for (let d = startDay; d <= total; d++) {
+        if (VDT.getBookableHoursForDate(y, m, d).length > 0) {
+          pickDay = d;
+          break;
+        }
+      }
+      followUpCalState.day = pickDay;
       renderFollowUpCalendar();
     };
 
@@ -582,10 +612,13 @@
         return;
       }
 
-      // Inicializar primer día disponible si el actual no aplica
-      const avail = VDT.getAvailableDaysForMonth(followUpCalState.year, followUpCalState.month);
-      if (avail.length && !avail.includes(followUpCalState.day)) {
-        followUpCalState.day = avail[avail.length - 1] || avail[0];
+      // Inicializar primer día disponible desde hoy si el actual no aplica
+      if (VDT.getBookableHoursForDate(followUpCalState.year, followUpCalState.month, followUpCalState.day).length === 0) {
+        const fb = VDT.getFirstBookableDate(followUpCalState.year, followUpCalState.month);
+        followUpCalState.year = fb.year;
+        followUpCalState.month = fb.month;
+        followUpCalState.day = fb.day;
+        followUpCalState.time = fb.time;
       }
 
       card.innerHTML = `
@@ -614,38 +647,54 @@
     function renderFollowUpCalendar() {
       const mount = document.getElementById('followup-cal-mount');
       if (!mount) return;
-      const { year: y, month: m, day: selDay, time: selTime, modality } = followUpCalState;
+      const t = VDT.getTodayParts();
+      if (VDT.isPastMonth(followUpCalState.year, followUpCalState.month)) {
+        const fb = VDT.getFirstBookableDate();
+        followUpCalState.year = fb.year;
+        followUpCalState.month = fb.month;
+        followUpCalState.day = fb.day;
+        followUpCalState.time = fb.time;
+      }
+      const { year: y, month: m, day: selDay, modality } = followUpCalState;
       const availDays = VDT.getAvailableDaysForMonth(y, m);
       const totalDays = VDT.daysInMonth(y, m);
       const startDow = VDT.firstWeekday(y, m);
       const taken = VDT.getBlockedForDate(y, m, selDay);
-      if (taken.includes(selTime)) {
-        const freeHr = VDT.HOURS.find(h => !taken.includes(h));
-        if (freeHr) followUpCalState.time = freeHr;
+      const bookable = VDT.getBookableHoursForDate(y, m, selDay);
+      if (bookable.length > 0 && !bookable.includes(followUpCalState.time)) {
+        followUpCalState.time = bookable[0];
       }
       const price = VDT.getPrice(modality, 'seguimiento');
+      let py = y, pm = m - 1;
+      if (pm < 0) { pm = 11; py -= 1; }
+      const disablePrev = VDT.isPastMonth(py, pm);
 
       let calCells = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
         .map(h => `<div style="text-align:center; font-size:0.65rem; font-weight:700; color:#83917B; padding-bottom:0.2rem;">${h}</div>`).join('');
       for (let e = 0; e < startDow; e++) calCells += `<div></div>`;
       for (let d = 1; d <= totalDays; d++) {
-        const dayTaken = VDT.getBlockedForDate(y, m, d);
-        const isAvail = availDays.includes(d) && dayTaken.length < VDT.HOURS.length;
+        const isAvail = VDT.getBookableHoursForDate(y, m, d).length > 0;
         const isSel = d === selDay && isAvail;
+        const isToday = (y === t.year && m === t.month && d === t.day);
         calCells += `
           <button type="button" ${isAvail ? `onclick="selectFollowUpDay(${d})"` : 'disabled'}
-            style="padding:0.48rem 0.15rem; border-radius:9px; font-size:0.8rem; font-weight:${isSel ? '700' : '600'}; cursor:${isAvail ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : (isAvail ? 'rgba(37,59,46,0.28)' : 'rgba(131,145,123,0.25)')}; background:${isSel ? '#253B2E' : (isAvail ? '#FFFFFF' : '#F2EFE9')}; color:${isSel ? '#FEFAFA' : (isAvail ? '#253B2E' : '#B0B8AC')};">
+            title="${isToday ? 'Hoy' : ''}"
+            style="padding:0.48rem 0.15rem; border-radius:9px; font-size:0.8rem; font-weight:${isSel ? '700' : '600'}; cursor:${isAvail ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : (isToday ? '#A77237' : (isAvail ? 'rgba(37,59,46,0.28)' : 'rgba(131,145,123,0.25)'))}; background:${isSel ? '#253B2E' : (isAvail ? '#FFFFFF' : '#F2EFE9')}; color:${isSel ? '#FEFAFA' : (isAvail ? '#253B2E' : '#B0B8AC')};">
             ${d}
           </button>`;
       }
 
+      const dayEnabled = availDays.includes(selDay) && !VDT.isPastDate(y, m, selDay);
       const hourBtns = VDT.HOURS.map(hr => {
         const isBusy = taken.includes(hr);
-        const isSel = followUpCalState.time === hr && !isBusy;
+        const isTooSoon = !isBusy && VDT.isSlotTooSoon(y, m, selDay, hr);
+        const isDisabled = !dayEnabled || isBusy || isTooSoon;
+        const isSel = followUpCalState.time === hr && !isDisabled;
+        const lbl = isBusy ? `${VDT.slotLabel(hr)} (Ocup.)` : (isTooSoon || !dayEnabled ? `${hr} (No disp.)` : VDT.slotLabel(hr));
         return `
-          <button type="button" ${!isBusy ? `onclick="selectFollowUpTime('${hr}')"` : 'disabled'}
-            style="padding:0.5rem 0.4rem; border-radius:9px; font-size:0.75rem; font-weight:600; cursor:${!isBusy ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : 'rgba(167,114,55,0.3)'}; background:${isSel ? '#253B2E' : (isBusy ? '#F2EFE9' : '#FFFFFF')}; color:${isSel ? '#FEFAFA' : (isBusy ? '#A8B0A4' : '#253B2E')};">
-            ${VDT.slotLabel(hr)}${isBusy ? ' (Ocup.)' : ''}
+          <button type="button" ${!isDisabled ? `onclick="selectFollowUpTime('${hr}')"` : 'disabled'}
+            style="padding:0.5rem 0.4rem; border-radius:9px; font-size:0.75rem; font-weight:600; cursor:${!isDisabled ? 'pointer' : 'not-allowed'}; border:1px solid ${isSel ? '#253B2E' : 'rgba(167,114,55,0.3)'}; background:${isSel ? '#253B2E' : (isDisabled ? '#F2EFE9' : '#FFFFFF')}; color:${isSel ? '#FEFAFA' : (isDisabled ? '#A8B0A4' : '#253B2E')};">
+            ${lbl}
           </button>`;
       }).join('');
 
@@ -653,7 +702,7 @@
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1rem; align-items:start;">
           <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.28); border-radius:14px; padding:0.85rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
-              <button type="button" onclick="changeFollowUpMonth(-1)" style="border:1px solid rgba(167,114,55,0.35); background:#FFFFFF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">◀</button>
+              <button type="button" ${disablePrev ? 'disabled' : 'onclick="changeFollowUpMonth(-1)"'} style="border:1px solid rgba(167,114,55,0.35); background:#FFFFFF; border-radius:8px; width:28px; height:28px; cursor:${disablePrev ? 'not-allowed' : 'pointer'}; opacity:${disablePrev ? '0.4' : '1'}; font-weight:700;">◀</button>
               <strong style="font-family:var(--font-heading); font-size:1.15rem; color:#253B2E;">${VDT.MONTH_NAMES[m]} ${y}</strong>
               <button type="button" onclick="changeFollowUpMonth(1)" style="border:1px solid rgba(167,114,55,0.35); background:#FFFFFF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-weight:700;">▶</button>
             </div>
@@ -662,14 +711,14 @@
 
           <div>
             <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#253B2E; margin-bottom:0.45rem;">
-              Horarios para el <span style="color:#A77237;">${VDT.formatShortDate(y, m, selDay)}</span>:
+              Horarios para el <span style="color:#A77237;">${VDT.formatShortDate(y, m, selDay)}</span> (mín. 2h antes si es hoy):
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-bottom:0.85rem;">${hourBtns}</div>
             <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.25); border-radius:12px; padding:0.75rem 0.9rem; font-size:0.82rem; margin-bottom:0.75rem;">
               <div><strong>Fecha elegida:</strong> ${VDT.formatFullDate(y, m, selDay)} · ${VDT.slotLabel(followUpCalState.time)} hrs</div>
               <div><strong>Total a pagar:</strong> <span style="color:#A77237; font-weight:700;">$${price} MXN</span></div>
             </div>
-            <button type="button" onclick="confirmFollowUpBooking()" class="btn-gold" style="width:100%; font-size:0.86rem;">
+            <button type="button" ${bookable.includes(followUpCalState.time) ? 'onclick="confirmFollowUpBooking()"' : 'disabled'} class="btn-gold" style="width:100%; font-size:0.86rem;">
               Pagar y Agendar mi Seguimiento →
             </button>
           </div>

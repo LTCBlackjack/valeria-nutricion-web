@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261220-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261221-1" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -773,47 +773,69 @@
           </div>
         </div>
 
-        <!-- Bloqueador de Días y Horarios 13:00 a 21:00 -->
+        <!-- Bloqueador de Días y Horarios — Opción 3: Semana Habitual + Atajos por Día -->
         <div class="panel-card">
           <div class="panel-header" style="margin-bottom:0.85rem;">
             <div>
               <h2 class="panel-title">Control de Días y Horarios (13:00 – 21:00)</h2>
               <p style="margin:0.2rem 0 0; font-size:0.82rem; color:var(--color-sage-dark);">
-                Habilita o deshabilita días completos del mes y bloquea horas individuales. Todo se refleja al instante en el calendario público.
+                Configura tu <strong>semana habitual</strong> una sola vez (aplica automático a todos los meses) y usa el calendario solo para excepciones puntuales.
               </p>
             </div>
           </div>
 
+          <!-- PASO 1: Mi semana habitual -->
+          <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.28); border-radius:14px; padding:0.85rem 0.95rem; margin-bottom:1rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.55rem;">
+              <strong style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-forest);">
+                1. Mi semana habitual (aplica a todos los meses futuros)
+              </strong>
+              <span style="font-size:0.71rem; color:var(--color-sage-dark);">Clic para activar / desactivar</span>
+            </div>
+            <div id="admin-weekly-bar" style="display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:0.35rem;"></div>
+          </div>
+
+          <!-- PASO 2: Ajustar un día específico -->
+          <div style="margin-bottom:0.55rem;">
+            <strong style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-forest);">
+              2. Ajustar un día específico (excepciones desde hoy en adelante)
+            </strong>
+          </div>
+
           <div class="admin-cal-toolbar">
             <div class="admin-cal-month-nav">
-              <button type="button" class="btn-mini" style="padding:0.28rem 0.65rem;" onclick="changeAdminMonth(-1)" title="Mes anterior">◀</button>
-              <strong id="admin-cal-month-title" style="font-family:var(--font-heading); font-size:1.18rem; color:var(--color-forest); min-width:130px; text-align:center;">Noviembre 2026</strong>
+              <button type="button" id="admin-cal-prev-btn" class="btn-mini" style="padding:0.28rem 0.65rem;" onclick="changeAdminMonth(-1)" title="Mes anterior">◀</button>
+              <strong id="admin-cal-month-title" style="font-family:var(--font-heading); font-size:1.18rem; color:var(--color-forest); min-width:130px; text-align:center;">Mes actual</strong>
               <button type="button" class="btn-mini" style="padding:0.28rem 0.65rem;" onclick="changeAdminMonth(1)" title="Ver meses posteriores">▶</button>
             </div>
-            <div class="admin-cal-presets">
-              <button type="button" class="btn-mini" onclick="applyQuickDaysPreset('mon-fri')" title="Habilitar todos los Lunes a Viernes de este mes">Lun–Vie</button>
-              <button type="button" class="btn-mini" onclick="applyQuickDaysPreset('mon-sat')" title="Habilitar todos los Lunes a Sábado de este mes">Lun–Sáb</button>
-              <button type="button" class="btn-mini" onclick="applyQuickDaysPreset('default')" title="Restaurar Martes, Jueves y Viernes de este mes">Mar/Jue/Vie</button>
+            <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; font-size:0.71rem; color:var(--color-sage-dark);">
+              <span><strong style="color:#253B2E;">■</strong> Abierto</span>
+              <span><strong style="color:#B0B8AC;">■</strong> Cerrado / Pasado</span>
+              <span><strong style="color:#DEB074;">●</strong> Con cita</span>
             </div>
           </div>
 
           <div class="day-selector" id="admin-day-selector"></div>
 
-          <!-- Interruptor para habilitar o cerrar el día completo seleccionado -->
-          <div id="admin-day-enable-bar" style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.3); border-radius:12px; padding:0.7rem 0.9rem; margin-bottom:0.95rem; display:flex; align-items:center; justify-content:space-between; gap:0.6rem; flex-wrap:wrap;">
-            <div>
-              <strong id="admin-day-status-title" style="font-size:0.84rem; color:var(--color-forest); display:block;">Día 5 de Noviembre</strong>
-              <span id="admin-day-status-sub" style="font-size:0.74rem; color:var(--color-sage-dark);">Habilitado para agendar en la página principal</span>
+          <!-- Estado y atajos rápidos de 1 clic para el día seleccionado -->
+          <div id="admin-day-enable-bar" style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.3); border-radius:12px; padding:0.8rem 0.95rem; margin-bottom:0.95rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.6rem;">
+              <div>
+                <strong id="admin-day-status-title" style="font-size:0.86rem; color:var(--color-forest); display:block;">Día seleccionado</strong>
+                <span id="admin-day-status-sub" style="font-size:0.74rem; color:var(--color-sage-dark);">Abierto para agendar en la página principal</span>
+              </div>
             </div>
-            <label style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; background:#FFFFFF; padding:0.42rem 0.75rem; border-radius:9px; border:1px solid rgba(167,114,55,0.4); font-size:0.78rem; font-weight:700; color:var(--color-forest);">
-              <input type="checkbox" id="admin-day-enabled-check" checked />
-              <span>Habilitar día en Web</span>
-            </label>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:0.4rem;">
+              <button type="button" class="btn-mini" style="padding:0.45rem 0.5rem; font-size:0.72rem; background:#E3EFE6; color:#253B2E; border-color:#83917B;" onclick="applyDayHoursPreset('all')">Todo el día (13–21h)</button>
+              <button type="button" class="btn-mini" style="padding:0.45rem 0.5rem; font-size:0.72rem;" onclick="applyDayHoursPreset('early')">Solo 13–17h</button>
+              <button type="button" class="btn-mini" style="padding:0.45rem 0.5rem; font-size:0.72rem;" onclick="applyDayHoursPreset('late')">Solo 17–21h</button>
+              <button type="button" class="btn-mini danger" style="padding:0.45rem 0.5rem; font-size:0.72rem;" onclick="applyDayHoursPreset('closed')">Cerrar día</button>
+            </div>
           </div>
 
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.65rem;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.65rem; flex-wrap:wrap; gap:0.4rem;">
             <span style="font-size:0.8rem; font-weight:700; color:var(--color-forest);">
-              2. Sesiones del <span id="selected-day-label" style="color:var(--color-bronze);">5 Nov</span> (1 hora c/u):
+              Horarios del <span id="selected-day-label" style="color:var(--color-bronze);">hoy</span> (1 hora c/u):
             </span>
             <span style="font-size:0.72rem; color:var(--color-sage-dark);">Clic para Bloquear / Liberar</span>
           </div>
@@ -1134,12 +1156,12 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/store.js?v=20261220-1"></script>
+  <script src="js/store.js?v=20261221-1"></script>
   <script>
-    const ADMIN_DAYS = [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21];
-    let currentAdminYear = 2026;
-    let currentAdminMonth = 10; // 10 = Noviembre
-    let currentAdminDay = 5;
+    const _todayAdmin = VDT.getTodayParts();
+    let currentAdminYear = _todayAdmin.year;
+    let currentAdminMonth = _todayAdmin.month;
+    let currentAdminDay = _todayAdmin.day;
 
     const SECTION_META = {
       'inicio':         { label: '1. Hero / Inicio', yOrder: 0 },
@@ -1287,22 +1309,51 @@
       }).join('');
     }
 
+    function renderWeeklyBaseBar() {
+      const bar = document.getElementById('admin-weekly-bar');
+      if (!bar) return;
+      const weekly = VDT.getWeeklyDays();
+      const labels = VDT.DAY_NAMES_SHORT || ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      bar.innerHTML = labels.map((lbl, dow) => {
+        const active = weekly.includes(dow);
+        return `
+          <button type="button" onclick="toggleAdminWeeklyDay(${dow})"
+            style="padding:0.5rem 0.15rem; border-radius:9px; font-size:0.76rem; font-weight:700; cursor:pointer; border:1.5px solid ${active ? '#253B2E' : 'rgba(131,145,123,0.35)'}; background:${active ? '#253B2E' : '#FFFFFF'}; color:${active ? '#EBBE7C' : '#6F7D6A'}; transition:all 0.15s;">
+            ${lbl}
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.toggleAdminWeeklyDay = function(dow) {
+      VDT.toggleWeeklyDay(dow);
+      renderWeeklyBaseBar();
+      renderDaySelector();
+      renderSlotsGrid();
+    };
+
     window.changeAdminMonth = function(delta) {
       let y = currentAdminYear;
       let m = currentAdminMonth + delta;
       if (m > 11) { m = 0; y += 1; }
       if (m < 0)  { m = 11; y -= 1; }
-      if (y < 2026 || (y === 2026 && m < 10)) return;
+      if (VDT.isPastMonth(y, m)) return;
+      const t = VDT.getTodayParts();
       currentAdminYear = y;
       currentAdminMonth = m;
-      const avail = VDT.getAvailableDaysForMonth(y, m);
-      currentAdminDay = avail[0] || 1;
+      currentAdminDay = (y === t.year && m === t.month) ? t.day : 1;
       renderDaySelector();
       renderSlotsGrid();
     };
 
     function renderDaySelector() {
       const container = document.getElementById('admin-day-selector');
+      const t = VDT.getTodayParts();
+      if (VDT.isPastMonth(currentAdminYear, currentAdminMonth)) {
+        currentAdminYear = t.year;
+        currentAdminMonth = t.month;
+        currentAdminDay = t.day;
+      }
       const y = currentAdminYear;
       const m = currentAdminMonth;
       const availDays = VDT.getAvailableDaysForMonth(y, m);
@@ -1313,6 +1364,20 @@
       const mTitle = document.getElementById('admin-cal-month-title');
       if (mTitle) mTitle.textContent = `${VDT.MONTH_NAMES[m]} ${y}`;
 
+      const prevBtn = document.getElementById('admin-cal-prev-btn');
+      if (prevBtn) {
+        let py = y, pm = m - 1;
+        if (pm < 0) { pm = 11; py -= 1; }
+        const disablePrev = VDT.isPastMonth(py, pm);
+        prevBtn.disabled = disablePrev;
+        prevBtn.style.opacity = disablePrev ? '0.4' : '1';
+        prevBtn.style.cursor = disablePrev ? 'not-allowed' : 'pointer';
+      }
+
+      if (VDT.isPastDate(y, m, currentAdminDay)) {
+        currentAdminDay = (y === t.year && m === t.month) ? t.day : 1;
+      }
+
       const hdrs = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
         .map(h => `<div class="day-hdr-mini">${h}</div>`).join('');
 
@@ -1321,11 +1386,15 @@
         daysHtml += `<div></div>`;
       }
       for (let d = 1; d <= totalDays; d++) {
-        const isEnabled = availDays.includes(d);
+        const isPast = VDT.isPastDate(y, m, d);
+        const isToday = (y === t.year && m === t.month && d === t.day);
+        const isEnabled = availDays.includes(d) && !isPast;
         const isCurrent = d === currentAdminDay;
-        const hasAppts  = bookings.some(b => Number(b.year || 2026) === y && Number(b.month ?? 10) === m && Number(b.day) === d);
+        const hasAppts  = bookings.some(b => Number(b.year) === y && Number(b.month) === m && Number(b.day) === d);
         daysHtml += `
-          <button type="button" class="day-btn ${!isEnabled ? 'day-closed' : ''} ${isCurrent ? 'active' : ''}" data-day="${d}" title="${isEnabled ? 'Habilitado en la Web (clic para ver horarios)' : 'Clic para habilitar este día en la Web'}">
+          <button type="button" class="day-btn ${!isEnabled ? 'day-closed' : ''} ${isCurrent ? 'active' : ''}" ${isPast ? 'disabled' : ''} data-day="${d}"
+            style="${isPast ? 'opacity:0.42; cursor:not-allowed;' : ''}${isToday && !isCurrent ? 'box-shadow:inset 0 0 0 1.5px #A77237;' : ''}"
+            title="${isPast ? 'Día pasado' : (isToday ? 'Hoy' : (isEnabled ? 'Abierto (clic para ajustar horarios)' : 'Cerrado (clic para ajustar)'))}">
             ${d}${hasAppts ? '<span style="display:block; width:5px; height:5px; border-radius:50%; background:#DEB074; margin:2px auto 0;"></span>' : ''}
           </button>
         `;
@@ -1334,82 +1403,43 @@
 
       // Actualizar barra de estado del día seleccionado
       const isCurEnabled = availDays.includes(currentAdminDay);
-      const dayBookings  = bookings.filter(b => Number(b.year || 2026) === y && Number(b.month ?? 10) === m && Number(b.day) === currentAdminDay);
+      const dayBookings  = bookings.filter(b => Number(b.year) === y && Number(b.month) === m && Number(b.day) === currentAdminDay);
       const dayTitleEl = document.getElementById('admin-day-status-title');
       const daySubEl   = document.getElementById('admin-day-status-sub');
-      const dayCheckEl = document.getElementById('admin-day-enabled-check');
       const dayBarEl   = document.getElementById('admin-day-enable-bar');
 
       if (dayTitleEl) dayTitleEl.textContent = `Día ${currentAdminDay} de ${VDT.MONTH_NAMES[m]}, ${y} (${dayBookings.length} cita${dayBookings.length === 1 ? '' : 's'})`;
       if (daySubEl) {
         daySubEl.innerHTML = isCurEnabled
-          ? '✓ Habilitado para recibir citas en el calendario de la página principal'
-          : '✕ Cerrado en la web (haz clic en la casilla para habilitarlo)' +
+          ? '✓ Abierto en la web (usa los botones para ajustar todo el día o elige horas abajo)'
+          : '✕ Cerrado en la web (usa "Todo el día", "Solo 13–17h" o "Solo 17–21h" para abrirlo)' +
             (dayBookings.length > 0 ? `<br><button type="button" class="btn-mini danger" style="margin-top:0.35rem; font-size:0.7rem;" onclick="triggerDayEmergency(${currentAdminDay})">Enviar correo de emergencia a ${dayBookings.length} paciente(s) de este día →</button>` : '');
         daySubEl.style.color = isCurEnabled ? '#253B2E' : '#8C3B2B';
       }
-      if (dayCheckEl) dayCheckEl.checked = isCurEnabled;
       if (dayBarEl) {
         dayBarEl.style.background = isCurEnabled ? '#FAF6F0' : '#F4EFEA';
       }
       document.getElementById('selected-day-label').textContent = `${currentAdminDay} ${VDT.MONTH_SHORT[m]} ${y}`;
 
-      container.querySelectorAll('.day-btn').forEach(btn => {
+      container.querySelectorAll('.day-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
-          const clickedDay = parseInt(btn.dataset.day, 10);
-          currentAdminDay = clickedDay;
-          // Si la nutrióloga hace clic en un día que estaba en gris (cerrado), lo habilita inmediatamente en la web
-          const curAvail = VDT.getAvailableDaysForMonth(y, m);
-          if (!curAvail.includes(clickedDay)) {
-            curAvail.push(clickedDay);
-            VDT.setAvailableDaysForMonth(y, m, curAvail);
-          }
+          currentAdminDay = parseInt(btn.dataset.day, 10);
           renderDaySelector();
           renderSlotsGrid();
         });
       });
     }
 
-    document.getElementById('admin-day-enabled-check').addEventListener('change', (e) => {
-      let avail = VDT.getAvailableDaysForMonth(currentAdminYear, currentAdminMonth);
-      if (e.target.checked) {
-        if (!avail.includes(currentAdminDay)) avail.push(currentAdminDay);
-      } else {
-        avail = avail.filter(d => d !== currentAdminDay);
-      }
-      VDT.setAvailableDaysForMonth(currentAdminYear, currentAdminMonth, avail);
+    window.applyDayHoursPreset = function(preset) {
+      VDT.setDayHoursPreset(currentAdminYear, currentAdminMonth, currentAdminDay, preset);
       renderDaySelector();
       renderSlotsGrid();
-    });
-
-    window.applyQuickDaysPreset = function(preset) {
-      const y = currentAdminYear;
-      const m = currentAdminMonth;
-      const total = VDT.daysInMonth(y, m);
-      const days = [];
-      for (let d = 1; d <= total; d++) {
-        const dow = new Date(y, m, d).getDay(); // 0=Dom .. 6=Sáb
-        if (preset === 'mon-fri' && dow >= 1 && dow <= 5) days.push(d);
-        else if (preset === 'mon-sat' && dow >= 1 && dow <= 6) days.push(d);
-      }
-      const next = preset === 'default' ? VDT.defaultAvailableDaysForMonth(y, m) : days;
-      VDT.setAvailableDaysForMonth(y, m, next);
-      if (next.length && !next.includes(currentAdminDay)) {
-        currentAdminDay = next[0];
-      }
-      renderDaySelector();
-      renderSlotsGrid();
-      const daySubEl = document.getElementById('admin-day-status-sub');
-      if (daySubEl) {
-        daySubEl.textContent = `✓ ¡Listo! Se habilitaron ${next.length} días de ${VDT.MONTH_NAMES[m]} ${y} en el calendario de la página principal.`;
-        daySubEl.style.color = '#253B2E';
-      }
     };
 
     window.triggerDayEmergency = function(dayNum) {
       const bookings = VDT.read(VDT.KEYS.bookings, []).filter(b =>
-        Number(b.year || 2026) === currentAdminYear &&
-        Number(b.month ?? 10) === currentAdminMonth &&
+        Number(b.year) === currentAdminYear &&
+        Number(b.month) === currentAdminMonth &&
         Number(b.day) === Number(dayNum)
       );
       if (bookings.length === 0) return;
@@ -1418,15 +1448,21 @@
 
     function renderSlotsGrid() {
       const blockedForDay = VDT.getBlockedForDate(currentAdminYear, currentAdminMonth, currentAdminDay);
+      const paidForDay = VDT.getPaidHoursForDate(currentAdminYear, currentAdminMonth, currentAdminDay);
+      const dayEnabled = VDT.getAvailableDaysForMonth(currentAdminYear, currentAdminMonth).includes(currentAdminDay);
       const grid = document.getElementById('admin-slots-grid');
 
       grid.innerHTML = VDT.HOURS.map(time => {
+        const isPaid = paidForDay.includes(time);
         const isBlocked = blockedForDay.includes(time);
+        const isClosed = !dayEnabled && !isPaid;
+        const badgeText = isPaid ? 'Cita pagada' : (isClosed ? 'Cerrado' : (isBlocked ? 'Bloqueado' : 'Libre'));
+        const badgeBg = isPaid ? 'rgba(167,114,55,0.18)' : ((isBlocked || isClosed) ? 'rgba(140,59,43,0.12)' : 'rgba(37,59,46,0.1)');
         return `
-          <div class="slot-toggle ${isBlocked ? 'blocked' : 'available'}" data-time="${time}">
+          <div class="slot-toggle ${(isBlocked || isClosed) ? 'blocked' : 'available'}" data-time="${time}" data-paid="${isPaid ? '1' : '0'}" style="${isPaid ? 'cursor:not-allowed; opacity:0.92;' : ''}">
             <span>${VDT.slotLabel(time)}</span>
-            <span style="font-size:0.68rem; text-transform:uppercase; padding:0.15rem 0.45rem; border-radius:6px; background:${isBlocked ? 'rgba(140,59,43,0.12)' : 'rgba(37,59,46,0.1)'};">
-              ${isBlocked ? 'Ocupado' : 'Libre'}
+            <span style="font-size:0.68rem; text-transform:uppercase; padding:0.15rem 0.45rem; border-radius:6px; background:${badgeBg};">
+              ${badgeText}
             </span>
           </div>
         `;
@@ -1434,7 +1470,13 @@
 
       grid.querySelectorAll('.slot-toggle').forEach(item => {
         item.addEventListener('click', () => {
+          if (item.dataset.paid === '1') return;
           const time = item.dataset.time;
+          // Si el día estaba cerrado, abrirlo primero para que el cambio tenga efecto
+          if (!VDT.getAvailableDaysForMonth(currentAdminYear, currentAdminMonth).includes(currentAdminDay)) {
+            VDT.setDayOverride(currentAdminYear, currentAdminMonth, currentAdminDay, true);
+            renderDaySelector();
+          }
           VDT.toggleBlockedSlotForDate(currentAdminYear, currentAdminMonth, currentAdminDay, time);
           renderSlotsGrid();
         });
@@ -1811,19 +1853,21 @@
       document.getElementById('reschedule-modal').classList.remove('open');
     });
 
-    let modalCalState = { folio: '', year: 2026, month: 10, day: 12, time: '13:00' };
+    let modalCalState = { folio: '', year: _todayAdmin.year, month: _todayAdmin.month, day: _todayAdmin.day, time: '13:00' };
 
     window.openRescheduleModal = function(folio, initialMode = 'direct') {
       const bookings = VDT.read(VDT.KEYS.bookings, []);
       const b = bookings.find(x => x.folio === folio) || bookings[0];
       if (!b) return;
 
+      const fb = VDT.getFirstBookableDate();
+      const bPast = VDT.isPastDate(Number(b.year), Number(b.month), Number(b.day));
       modalCalState = {
         folio: b.folio,
-        year: Number(b.year || 2026),
-        month: b.month !== undefined ? Number(b.month) : 10,
-        day: Number(b.day || 12),
-        time: b.time || '13:00'
+        year: bPast ? fb.year : Number(b.year),
+        month: bPast ? fb.month : Number(b.month),
+        day: bPast ? fb.day : Number(b.day),
+        time: bPast ? fb.time : (b.time || fb.time)
       };
 
       const portalUrl = `${location.origin}${location.pathname.replace('nutriologa-panel.html', 'paciente.html')}?email=${encodeURIComponent(b.patientEmail)}&folio=${encodeURIComponent(b.folio)}&reprogramar=1`;
@@ -1915,11 +1959,11 @@
       let m = modalCalState.month + delta;
       if (m > 11) { m = 0; y += 1; }
       if (m < 0)  { m = 11; y -= 1; }
-      if (y < 2026 || (y === 2026 && m < 10)) return;
+      if (VDT.isPastMonth(y, m)) return;
+      const t = VDT.getTodayParts();
       modalCalState.year = y;
       modalCalState.month = m;
-      const avail = VDT.getAvailableDaysForMonth(y, m);
-      modalCalState.day = avail[0] || 1;
+      modalCalState.day = (y === t.year && m === t.month) ? t.day : 1;
       renderModalCalendar();
     };
 
@@ -1945,17 +1989,18 @@
 
       for (let e = 0; e < startDow; e++) html += `<div></div>`;
       for (let d = 1; d <= totalDays; d++) {
-        const isEnabled = availDays.includes(d);
+        const isPast = VDT.isPastDate(y, m, d);
+        const isEnabled = availDays.includes(d) && !isPast;
         const isSelected = d === selDay;
         html += `
-          <button type="button" class="day-btn ${!isEnabled ? 'day-closed' : ''} ${isSelected ? 'active' : ''}" data-mday="${d}" title="${isEnabled ? 'Día habilitado' : 'Clic para seleccionar y habilitar este día'}">
+          <button type="button" class="day-btn ${!isEnabled ? 'day-closed' : ''} ${isSelected ? 'active' : ''}" ${isPast ? 'disabled' : ''} data-mday="${d}" style="${isPast ? 'opacity:0.4; cursor:not-allowed;' : ''}" title="${isPast ? 'Día pasado' : (isEnabled ? 'Día habilitado' : 'Clic para seleccionar y habilitar este día')}">
             ${d}
           </button>
         `;
       }
       daysGrid.innerHTML = html;
 
-      daysGrid.querySelectorAll('.day-btn').forEach(btn => {
+      daysGrid.querySelectorAll('.day-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
           modalCalState.day = parseInt(btn.dataset.mday, 10);
           renderModalCalendar();
@@ -1967,17 +2012,18 @@
       const taken = VDT.getBlockedForDate(y, m, selDay);
 
       hoursGrid.innerHTML = VDT.HOURS.map(h => {
-        const isCurrentSameSlot = b && Number(b.year || 2026) === y && Number(b.month ?? 10) === m && Number(b.day) === selDay && b.time === h;
+        const isCurrentSameSlot = b && Number(b.year) === y && Number(b.month) === m && Number(b.day) === selDay && b.time === h;
         const isOccupiedByOther = taken.includes(h) && !isCurrentSameSlot;
+        const isTooSoon = !isCurrentSameSlot && VDT.isSlotTooSoon(y, m, selDay, h);
         const isSelected = h === selTime;
         return `
-          <button type="button" class="day-btn ${isOccupiedByOther ? 'day-closed' : ''} ${isSelected ? 'active' : ''}" data-mtime="${h}" style="padding:0.48rem 0.35rem; font-size:0.74rem;">
-            ${VDT.slotLabel(h)}${isOccupiedByOther ? ' (Ocup.)' : ''}
+          <button type="button" class="day-btn ${(isOccupiedByOther || isTooSoon) ? 'day-closed' : ''} ${isSelected ? 'active' : ''}" ${isTooSoon ? 'disabled' : ''} data-mtime="${h}" style="padding:0.48rem 0.35rem; font-size:0.74rem; ${isTooSoon ? 'opacity:0.45; cursor:not-allowed;' : ''}">
+            ${VDT.slotLabel(h)}${isOccupiedByOther ? ' (Ocup.)' : (isTooSoon ? ' (<2h)' : '')}
           </button>
         `;
       }).join('');
 
-      hoursGrid.querySelectorAll('button[data-mtime]').forEach(btn => {
+      hoursGrid.querySelectorAll('button[data-mtime]:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
           modalCalState.time = btn.dataset.mtime;
           renderModalCalendar();
@@ -2650,6 +2696,10 @@
 
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
       Object.values(VDT.KEYS).forEach(k => localStorage.removeItem(k));
+      const tNow = VDT.getTodayParts();
+      currentAdminYear = tNow.year;
+      currentAdminMonth = tNow.month;
+      currentAdminDay = tNow.day;
       VDT.seedIfEmpty();
       draftQuestionnaire = VDT.getQuestionnaire();
       draftSpecialties = VDT.getSpecialties();
@@ -2883,6 +2933,7 @@
     function refreshAll() {
       renderKPIs();
       renderReservations();
+      renderWeeklyBaseBar();
       renderDaySelector();
       renderSlotsGrid();
       renderClientsMetrics();

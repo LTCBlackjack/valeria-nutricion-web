@@ -4,21 +4,21 @@
    Requiere: js/store.js
    ========================================================================== */
 
+const _initialSlot = VDT.getFirstBookableDate();
 const bookingState = {
   type: 'primera',          // primera | seguimiento
   modality: 'virtual',      // virtual | presencial
   focus: 'Valoración General',
   price: VDT.getPrice('virtual', 'primera'),
-  selectedYear: 2026,
-  selectedMonth: 10,        // 10 = Noviembre (0-indexed)
-  selectedDay: 12,
-  selectedDateLabel: 'Jueves 12 de Noviembre, 2026',
-  selectedTime: '13:00',
+  selectedYear: _initialSlot.year,
+  selectedMonth: _initialSlot.month,
+  selectedDay: _initialSlot.day,
+  selectedDateLabel: VDT.formatFullDate(_initialSlot.year, _initialSlot.month, _initialSlot.day),
+  selectedTime: _initialSlot.time,
   folio: '',
   lastEmail: ''
 };
 
-const availableDaysInNov = [3, 5, 6, 10, 12, 13, 17, 19, 20, 24, 26, 27];
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const IS_HEATMAP_PREVIEW = new URLSearchParams(location.search).get('heatmap') === '1';
 
@@ -330,12 +330,24 @@ function changePublicMonth(delta) {
   let m = bookingState.selectedMonth + delta;
   if (m > 11) { m = 0; y += 1; }
   if (m < 0)  { m = 11; y -= 1; }
-  // No permitir retroceder antes de Noviembre 2026
-  if (y < 2026 || (y === 2026 && m < 10)) return;
+  if (VDT.isPastMonth(y, m)) return;
   bookingState.selectedYear = y;
   bookingState.selectedMonth = m;
-  const avail = VDT.getAvailableDaysForMonth(y, m);
-  bookingState.selectedDay = avail[0] || 1;
+  const t = VDT.getTodayParts();
+  const total = VDT.daysInMonth(y, m);
+  const startDay = (y === t.year && m === t.month) ? t.day : 1;
+  let firstAvail = startDay;
+  let firstTime = '13:00';
+  for (let d = startDay; d <= total; d++) {
+    const hrs = VDT.getBookableHoursForDate(y, m, d);
+    if (hrs.length > 0) {
+      firstAvail = d;
+      firstTime = hrs[0];
+      break;
+    }
+  }
+  bookingState.selectedDay = firstAvail;
+  bookingState.selectedTime = firstTime;
   bookingState.selectedDateLabel = VDT.formatFullDate(y, m, bookingState.selectedDay);
   renderCalendarDays();
   renderTimeSlots();
@@ -345,18 +357,39 @@ function changePublicMonth(delta) {
 function renderCalendarDays() {
   const grid = document.getElementById('calendar-days-grid');
   if (!grid) return;
-  const y = bookingState.selectedYear;
-  const m = bookingState.selectedMonth;
-  const availDays = VDT.getAvailableDaysForMonth(y, m);
+  const t = VDT.getTodayParts();
+  let y = bookingState.selectedYear;
+  let m = bookingState.selectedMonth;
+  if (VDT.isPastMonth(y, m)) {
+    y = bookingState.selectedYear = t.year;
+    m = bookingState.selectedMonth = t.month;
+  }
   const totalDays = VDT.daysInMonth(y, m);
   const startDow = VDT.firstWeekday(y, m);
 
   const monthTitleEl = document.getElementById('public-cal-month-title');
   if (monthTitleEl) monthTitleEl.textContent = `${VDT.MONTH_NAMES[m]} ${y}`;
 
-  // Si el día seleccionado ya fue deshabilitado por la nutrióloga, saltar al primer día disponible
-  if (availDays.length > 0 && !availDays.includes(bookingState.selectedDay)) {
-    bookingState.selectedDay = availDays[0];
+  const prevBtn = document.getElementById('public-cal-prev-btn');
+  if (prevBtn) {
+    let py = y, pm = m - 1;
+    if (pm < 0) { pm = 11; py -= 1; }
+    const disablePrev = VDT.isPastMonth(py, pm);
+    prevBtn.disabled = disablePrev;
+    prevBtn.style.opacity = disablePrev ? '0.4' : '1';
+    prevBtn.style.cursor = disablePrev ? 'not-allowed' : 'pointer';
+  }
+
+  // Si el día seleccionado ya no tiene horas disponibles, saltar al primer día disponible >= hoy
+  const curBookable = VDT.getBookableHoursForDate(y, m, bookingState.selectedDay);
+  if (curBookable.length === 0) {
+    const startDay = (y === t.year && m === t.month) ? t.day : 1;
+    for (let d = startDay; d <= totalDays; d++) {
+      if (VDT.getBookableHoursForDate(y, m, d).length > 0) {
+        bookingState.selectedDay = d;
+        break;
+      }
+    }
   }
   bookingState.selectedDateLabel = VDT.formatFullDate(y, m, bookingState.selectedDay);
 
@@ -377,11 +410,15 @@ function renderCalendarDays() {
   for (let d = 1; d <= totalDays; d++) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    const dayBlockedHours = VDT.getBlockedForDate(y, m, d);
-    const allHoursFull = dayBlockedHours.length >= VDT.HOURS.length;
-    const isAvail = availDays.includes(d) && !allHoursFull;
+    const isToday = (y === t.year && m === t.month && d === t.day);
+    const bookableHours = VDT.getBookableHoursForDate(y, m, d);
+    const isAvail = bookableHours.length > 0;
     btn.className = 'cal-day' + (!isAvail ? ' disabled' : '') + (bookingState.selectedDay === d && isAvail ? ' selected' : '');
     btn.textContent = d;
+    if (isToday) {
+      btn.title = isAvail ? 'Hoy (mín. 2 horas de anticipación)' : 'Hoy (sin horarios disponibles)';
+      btn.style.boxShadow = 'inset 0 0 0 1.5px #A77237';
+    }
     if (isAvail) {
       btn.onclick = () => {
         bookingState.selectedDay = d;
@@ -399,23 +436,33 @@ function renderTimeSlots() {
   const container = document.getElementById('time-slots-container');
   const labelEl = document.getElementById('selected-date-label');
   if (!container) return;
-  if (labelEl) labelEl.textContent = bookingState.selectedDateLabel.replace(`, ${bookingState.selectedYear}`, '');
+  const y = bookingState.selectedYear;
+  const m = bookingState.selectedMonth;
+  const d = bookingState.selectedDay;
+  if (labelEl) labelEl.textContent = bookingState.selectedDateLabel.replace(`, ${y}`, '');
 
-  const taken = VDT.getBlockedForDate(bookingState.selectedYear, bookingState.selectedMonth, bookingState.selectedDay);
-  if (taken.includes(bookingState.selectedTime)) {
-    const free = VDT.HOURS.find(h => !taken.includes(h));
-    if (free) bookingState.selectedTime = free;
+  const availDays = VDT.getAvailableDaysForMonth(y, m);
+  const dayEnabled = availDays.includes(d) && !VDT.isPastDate(y, m, d);
+  const taken = VDT.getBlockedForDate(y, m, d);
+  const bookable = VDT.getBookableHoursForDate(y, m, d);
+
+  if (bookable.length > 0 && !bookable.includes(bookingState.selectedTime)) {
+    bookingState.selectedTime = bookable[0];
   }
 
   container.innerHTML = '';
   VDT.HOURS.forEach(hr => {
     const isTaken = taken.includes(hr);
-    const isSelected = bookingState.selectedTime === hr && !isTaken;
+    const isTooSoon = !isTaken && VDT.isSlotTooSoon(y, m, d, hr);
+    const isDisabled = !dayEnabled || isTaken || isTooSoon;
+    const isSelected = bookingState.selectedTime === hr && !isDisabled;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'time-slot' + (isTaken ? ' taken' : '') + (isSelected ? ' selected' : '');
-    btn.textContent = isTaken ? `${hr} (Ocupado)` : `${VDT.slotLabel(hr)}${isSelected ? ' ✓' : ''}`;
-    if (!isTaken) {
+    btn.className = 'time-slot' + (isDisabled ? ' taken' : '') + (isSelected ? ' selected' : '');
+    if (isTaken) btn.textContent = `${hr} (Ocupado)`;
+    else if (isTooSoon || !dayEnabled) btn.textContent = `${hr} (No disp.)`;
+    else btn.textContent = `${VDT.slotLabel(hr)}${isSelected ? ' ✓' : ''}`;
+    if (!isDisabled) {
       btn.onclick = () => {
         bookingState.selectedTime = hr;
         renderTimeSlots();
@@ -502,6 +549,13 @@ function goToStep1() {
 }
 
 function goToStep2() {
+  const hrs = VDT.getBookableHoursForDate(bookingState.selectedYear, bookingState.selectedMonth, bookingState.selectedDay);
+  if (!hrs.includes(bookingState.selectedTime)) {
+    alert('Por favor selecciona un día y horario disponible (con al menos 2 horas de anticipación si es para hoy).');
+    renderCalendarDays();
+    renderTimeSlots();
+    return;
+  }
   document.getElementById('booking-main-view').style.display = 'grid';
   document.getElementById('step-1-panel').style.display = 'none';
   document.getElementById('step-2-panel').style.display = 'block';
@@ -534,13 +588,14 @@ function processPaymentAndBook(event) {
     const y = bookingState.selectedYear;
     const m = bookingState.selectedMonth;
     const d = bookingState.selectedDay;
-    // Revalidar que el horario siga libre (evita doble reserva)
-    const dayList = VDT.getBlockedForDate(y, m, d);
-    if (dayList.includes(bookingState.selectedTime)) {
-      alert('Este horario acaba de ser reservado. Por favor elige otro.');
+    // Revalidar que el horario siga disponible y cumpla anticipación mínima (evita doble reserva)
+    const bookable = VDT.getBookableHoursForDate(y, m, d);
+    if (!bookable.includes(bookingState.selectedTime)) {
+      alert('Este horario ya no está disponible. Por favor elige otro.');
       submitBtn.disabled = false;
       submitBtn.textContent = 'Pagar Reserva Ahora y Recibir Invitación →';
       goToStep1();
+      renderCalendarDays();
       renderTimeSlots();
       return;
     }

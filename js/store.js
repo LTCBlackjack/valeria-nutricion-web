@@ -19,6 +19,8 @@ const VDT = {
     specialties: 'vdt_specialties_v1',
     availableDays: 'vdt_available_days_v1',
     availByMonth: 'vdt_avail_by_month_v1',
+    weeklyDays: 'vdt_weekly_days_v1',
+    dayOverrides: 'vdt_day_overrides_v1',
     surveys: 'vdt_surveys_v1'
   },
 
@@ -136,6 +138,49 @@ const VDT = {
   MONTH_NAMES: ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'],
   MONTH_SHORT: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
   DAY_NAMES_FULL: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+  DAY_NAMES_SHORT: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'],
+  MIN_ADVANCE_HOURS: 2,
+
+  getTodayParts() {
+    const now = new Date();
+    return {
+      year: now.getFullYear(),
+      month: now.getMonth(),
+      day: now.getDate(),
+      hour: now.getHours(),
+      minute: now.getMinutes()
+    };
+  },
+
+  isPastMonth(year, month) {
+    const t = this.getTodayParts();
+    return year < t.year || (year === t.year && month < t.month);
+  },
+
+  isPastDate(year, month, day) {
+    const t = this.getTodayParts();
+    const target = new Date(year, month, day).getTime();
+    const today = new Date(t.year, t.month, t.day).getTime();
+    return target < today;
+  },
+
+  isSlotTooSoon(year, month, day, timeStr) {
+    if (this.isPastDate(year, month, day)) return true;
+    const t = this.getTodayParts();
+    if (year === t.year && month === t.month && day === t.day) {
+      const [hh, mm] = String(timeStr || '13:00').split(':').map(Number);
+      const slotStart = new Date(year, month, day, hh, mm || 0, 0).getTime();
+      const minAllowed = Date.now() + this.MIN_ADVANCE_HOURS * 3600000;
+      return slotStart < minAllowed;
+    }
+    return false;
+  },
+
+  getPaidHoursForDate(year, month, day) {
+    return this.read(this.KEYS.bookings, [])
+      .filter(b => b.status === 'pagado' && Number(b.year) === Number(year) && Number(b.month) === Number(month) && Number(b.day) === Number(day))
+      .map(b => b.time);
+  },
 
   monthKey(year, month) {
     return `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -162,82 +207,197 @@ const VDT = {
     return `${dow} ${day} de ${this.MONTH_NAMES[month]}, ${year}`;
   },
 
-  defaultAvailableDaysForMonth(year = 2026, month = 10) {
-    if (year === 2026 && month === 10) {
-      return [3, 5, 6, 10, 12, 13, 17, 19, 20, 24, 26, 27];
+  // Horario Semanal Base (aplica automáticamente a todos los meses actuales y futuros)
+  getWeeklyDays() {
+    const saved = this.read(this.KEYS.weeklyDays, null);
+    if (Array.isArray(saved)) {
+      return Array.from(new Set(saved.map(Number))).filter(n => n >= 0 && n <= 6).sort((a, b) => a - b);
     }
-    const total = this.daysInMonth(year, month);
+    return [2, 4, 5]; // Martes, Jueves y Viernes por defecto
+  },
+
+  setWeeklyDays(daysArr) {
+    const clean = Array.from(new Set((daysArr || []).map(Number))).filter(n => n >= 0 && n <= 6).sort((a, b) => a - b);
+    this.write(this.KEYS.weeklyDays, clean);
+    return clean;
+  },
+
+  toggleWeeklyDay(dow) {
+    const d = Number(dow);
+    const current = this.getWeeklyDays();
+    const next = current.includes(d) ? current.filter(x => x !== d) : [...current, d];
+    return this.setWeeklyDays(next);
+  },
+
+  // Excepciones puntuales por fecha { 'YYYY-MM-DD': true | false }
+  getDayOverrides() {
+    const map = this.read(this.KEYS.dayOverrides, {});
+    return (map && typeof map === 'object') ? map : {};
+  },
+
+  setDayOverride(year, month, day, isEnabled) {
+    const y = Number(year), m = Number(month), d = Number(day);
+    const dow = new Date(y, m, d).getDay();
+    const dKey = this.dateKey(y, m, d);
+    const overrides = this.getDayOverrides();
+    const baseEnabled = this.getWeeklyDays().includes(dow);
+    const wantEnabled = Boolean(isEnabled);
+    if (wantEnabled === baseEnabled) {
+      delete overrides[dKey];
+    } else {
+      overrides[dKey] = wantEnabled;
+    }
+    this.write(this.KEYS.dayOverrides, overrides);
+    return wantEnabled;
+  },
+
+  // Atajos de bloque por día (respetando horas con cita pagada)
+  setDayHoursPreset(year, month, day, preset) {
+    const y = Number(year), m = Number(month), d = Number(day);
+    if (preset === 'closed') {
+      this.setDayOverride(y, m, d, false);
+      return { enabled: false, blocked: this.getBlockedForDate(y, m, d) };
+    }
+    this.setDayOverride(y, m, d, true);
+    const paid = this.getPaidHoursForDate(y, m, d);
+    let nextBlocked = [];
+    if (preset === 'all') {
+      nextBlocked = [...paid];
+    } else if (preset === 'early') {
+      // Solo 13:00–17:00 libres (bloquea 17:00, 18:00, 19:00, 20:00)
+      nextBlocked = Array.from(new Set([...paid, '17:00', '18:00', '19:00', '20:00']));
+    } else if (preset === 'late') {
+      // Solo 17:00–21:00 libres (bloquea 13:00, 14:00, 15:00, 16:00)
+      nextBlocked = Array.from(new Set([...paid, '13:00', '14:00', '15:00', '16:00']));
+    } else {
+      nextBlocked = this.getBlockedForDate(y, m, d);
+    }
+    const blocked = this.read(this.KEYS.blocked, {});
+    blocked[this.dateKey(y, m, d)] = nextBlocked;
+    this.write(this.KEYS.blocked, blocked);
+    return { enabled: true, blocked: nextBlocked };
+  },
+
+  defaultAvailableDaysForMonth(year, month) {
+    const t = this.getTodayParts();
+    const y = year !== undefined ? Number(year) : t.year;
+    const m = month !== undefined ? Number(month) : t.month;
+    const weekly = this.getWeeklyDays();
+    const total = this.daysInMonth(y, m);
     const days = [];
     for (let d = 1; d <= total; d++) {
-      const dow = new Date(year, month, d).getDay();
-      if (dow === 2 || dow === 4 || dow === 5) days.push(d); // Mar, Jue, Vie por defecto
+      const dow = new Date(y, m, d).getDay();
+      if (weekly.includes(dow)) days.push(d);
     }
     return days;
   },
 
   defaultAvailableDays() {
-    return this.defaultAvailableDaysForMonth(2026, 10);
+    const t = this.getTodayParts();
+    return this.defaultAvailableDaysForMonth(t.year, t.month);
   },
 
-  getAvailableDaysForMonth(year = 2026, month = 10) {
-    const mKey = this.monthKey(year, month);
-    const map = this.read(this.KEYS.availByMonth, {});
-    if (Array.isArray(map[mKey])) {
-      return map[mKey].map(Number).sort((a, b) => a - b);
-    }
-    if (year === 2026 && month === 10) {
-      const legacy = this.read(this.KEYS.availableDays, null);
-      if (Array.isArray(legacy)) {
-        map[mKey] = legacy.map(Number).sort((a, b) => a - b);
-        this.write(this.KEYS.availByMonth, map);
-        return map[mKey];
+  getAvailableDaysForMonth(year, month) {
+    const t = this.getTodayParts();
+    const y = year !== undefined ? Number(year) : t.year;
+    const m = month !== undefined ? Number(month) : t.month;
+    const weekly = this.getWeeklyDays();
+    const overrides = this.getDayOverrides();
+    const total = this.daysInMonth(y, m);
+    const days = [];
+    for (let d = 1; d <= total; d++) {
+      const dKey = this.dateKey(y, m, d);
+      if (Object.prototype.hasOwnProperty.call(overrides, dKey)) {
+        if (overrides[dKey]) days.push(d);
+      } else {
+        const dow = new Date(y, m, d).getDay();
+        if (weekly.includes(dow)) days.push(d);
       }
     }
-    const def = this.defaultAvailableDaysForMonth(year, month);
-    map[mKey] = def;
-    this.write(this.KEYS.availByMonth, map);
-    if (year === 2026 && month === 10) this.write(this.KEYS.availableDays, def);
-    return def;
+    return days;
   },
 
   setAvailableDaysForMonth(year, month, days) {
-    const maxD = this.daysInMonth(year, month);
-    const clean = Array.from(new Set(days.map(Number))).filter(n => n >= 1 && n <= maxD).sort((a, b) => a - b);
-    const mKey = this.monthKey(year, month);
-    const map = this.read(this.KEYS.availByMonth, {});
-    map[mKey] = clean;
-    this.write(this.KEYS.availByMonth, map);
-    if (year === 2026 && month === 10) {
-      this.write(this.KEYS.availableDays, clean);
+    const y = Number(year), m = Number(month);
+    const maxD = this.daysInMonth(y, m);
+    const wantSet = new Set((days || []).map(Number).filter(n => n >= 1 && n <= maxD));
+    for (let d = 1; d <= maxD; d++) {
+      this.setDayOverride(y, m, d, wantSet.has(d));
     }
-    return clean;
+    return this.getAvailableDaysForMonth(y, m);
   },
 
   getAvailableDays() {
-    return this.getAvailableDaysForMonth(2026, 10);
+    const t = this.getTodayParts();
+    return this.getAvailableDaysForMonth(t.year, t.month);
   },
 
   setAvailableDays(days) {
-    return this.setAvailableDaysForMonth(2026, 10, days);
+    const t = this.getTodayParts();
+    return this.setAvailableDaysForMonth(t.year, t.month, days);
   },
 
-  getBlockedForDate(year = 2026, month = 10, day = 12) {
+  getBlockedForDate(year, month, day) {
+    const t = this.getTodayParts();
+    const y = year !== undefined ? Number(year) : t.year;
+    const m = month !== undefined ? Number(month) : t.month;
+    const d = day !== undefined ? Number(day) : t.day;
     const blocked = this.read(this.KEYS.blocked, {});
-    const dKey = this.dateKey(year, month, day);
+    const dKey = this.dateKey(y, m, d);
     const byKey = blocked[dKey] || [];
-    const byLegacy = (year === 2026 && month === 10) ? (blocked[day] || []) : [];
-    return Array.from(new Set([...byKey, ...byLegacy]));
+    const paid = this.getPaidHoursForDate(y, m, d);
+    return Array.from(new Set([...byKey, ...paid]));
   },
 
   toggleBlockedSlotForDate(year, month, day, time) {
+    const y = Number(year), m = Number(month), d = Number(day);
     const blocked = this.read(this.KEYS.blocked, {});
-    const dKey = this.dateKey(year, month, day);
-    const current = this.getBlockedForDate(year, month, day);
+    const dKey = this.dateKey(y, m, d);
+    const current = this.getBlockedForDate(y, m, d);
+    const paid = this.getPaidHoursForDate(y, m, d);
+    if (paid.includes(time)) {
+      blocked[dKey] = current;
+      this.write(this.KEYS.blocked, blocked);
+      return current;
+    }
     const next = current.includes(time) ? current.filter(t => t !== time) : [...current, time];
     blocked[dKey] = next;
-    if (year === 2026 && month === 10) blocked[day] = next;
     this.write(this.KEYS.blocked, blocked);
     return next;
+  },
+
+  // Horas realmente reservables (día habilitado, no pasado, no bloqueado y >= 2h de anticipación)
+  getBookableHoursForDate(year, month, day) {
+    const y = Number(year), m = Number(month), d = Number(day);
+    if (this.isPastDate(y, m, d)) return [];
+    const availDays = this.getAvailableDaysForMonth(y, m);
+    if (!availDays.includes(d)) return [];
+    const blocked = this.getBlockedForDate(y, m, d);
+    return this.HOURS.filter(hr => !blocked.includes(hr) && !this.isSlotTooSoon(y, m, d, hr));
+  },
+
+  // Encuentra la primera fecha y hora reservable a partir de hoy (o del mes indicado)
+  getFirstBookableDate(startYear, startMonth) {
+    const t = this.getTodayParts();
+    let y = startYear !== undefined ? Number(startYear) : t.year;
+    let m = startMonth !== undefined ? Number(startMonth) : t.month;
+    if (this.isPastMonth(y, m)) {
+      y = t.year;
+      m = t.month;
+    }
+    for (let step = 0; step < 6; step++) {
+      const total = this.daysInMonth(y, m);
+      const startDay = (y === t.year && m === t.month) ? t.day : 1;
+      for (let d = startDay; d <= total; d++) {
+        const hrs = this.getBookableHoursForDate(y, m, d);
+        if (hrs.length > 0) {
+          return { year: y, month: m, day: d, time: hrs[0] };
+        }
+      }
+      m += 1;
+      if (m > 11) { m = 0; y += 1; }
+    }
+    return { year: t.year, month: t.month, day: t.day, time: '13:00' };
   },
 
   // Habilita que el paciente pueda elegir un nuevo día/hora en su portal por emergencia de la nutrióloga
@@ -1672,11 +1832,47 @@ const VDT = {
 
     if (this.read(this.KEYS.bookings, null)) return;
 
-    const mk = (folio, name, email, phone, type, modality, focus, day, time, createdDaysAgo, completed = false, clinicalNotes = '') => ({
+    const addDays = (delta) => {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + delta);
+      return {
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        day: d.getDate(),
+        dateLabel: this.formatShortDate(d.getFullYear(), d.getMonth(), d.getDate())
+      };
+    };
+
+    const nextEnabledOffset = (minDelta) => {
+      const weekly = this.getWeeklyDays();
+      for (let off = minDelta; off < minDelta + 30; off++) {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + off);
+        if (weekly.includes(d.getDay())) {
+          return {
+            year: d.getFullYear(),
+            month: d.getMonth(),
+            day: d.getDate(),
+            dateLabel: this.formatShortDate(d.getFullYear(), d.getMonth(), d.getDate())
+          };
+        }
+      }
+      return addDays(minDelta);
+    };
+
+    const dPast1 = addDays(-9);
+    const dPast2 = addDays(-6);
+    const dFut1  = nextEnabledOffset(2);
+    const dFut2  = nextEnabledOffset(3);
+    const dFut3  = nextEnabledOffset(5);
+
+    const mk = (folio, name, email, phone, type, modality, focus, dateObj, time, createdDaysAgo, completed = false, clinicalNotes = '') => ({
       folio, patientName: name, patientEmail: email, patientPhone: phone,
       type, typeLabel: this.TYPES[type],
       modality, modalityLabel: this.MODALITIES[modality],
-      focus, year: 2026, month: 10, day, dateLabel: `${day} Nov 2026`, time,
+      focus, year: dateObj.year, month: dateObj.month, day: dateObj.day, dateLabel: dateObj.dateLabel, time,
       price: this.getPrice(modality, type),
       status: 'pagado',
       completed,
@@ -1689,26 +1885,29 @@ const VDT = {
     const bookings = [
       mk(
         'VT-8410', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034',
-        'primera', 'virtual', 'SOP y Resistencia a la Insulina', 5, '13:00', 9,
+        'primera', 'virtual', 'SOP y Resistencia a la Insulina', dPast1, '13:00', 11,
         true,
         'Aumentar proteína en desayuno (25g), incluir caminata de 20 min post-comida principal, registrar energía y calidad de sueño durante 3 semanas y traer perfil tiroideo actualizado para la siguiente sesión.'
       ),
       mk(
         'VT-8425', 'Valeria Hernández Ruiz', 'val.hernandez@outlook.com', '+52 33 1920 4412',
-        'primera', 'presencial', 'Salud Tiroidea y Energía', 5, '16:00', 8,
+        'primera', 'presencial', 'Salud Tiroidea y Energía', dPast2, '16:00', 8,
         true,
         'Plan antiinflamatorio fase 1, hidratación mínima de 2L/día y registro semanal de síntomas digestivos antes del seguimiento.'
       ),
-      mk('VT-8451', 'Carolina Vega Soto', 'caro.vega@gmail.com', '+52 81 8392 7710', 'primera', 'virtual', 'Ciclo Menstrual y Fertilidad', 12, '14:00', 6),
-      mk('VT-8478', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034', 'seguimiento', 'virtual', 'SOP y Resistencia a la Insulina', 12, '19:00', 3),
-      mk('VT-8489', 'Daniela Castillo Mora', 'dcastillo.mora@gmail.com', '+52 55 6723 8911', 'primera', 'presencial', 'Valoración General', 13, '17:00', 2)
+      mk('VT-8451', 'Carolina Vega Soto', 'caro.vega@gmail.com', '+52 81 8392 7710', 'primera', 'virtual', 'Ciclo Menstrual y Fertilidad', dFut1, '14:00', 6),
+      mk('VT-8478', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034', 'seguimiento', 'virtual', 'SOP y Resistencia a la Insulina', dFut2, '19:00', 3),
+      mk('VT-8489', 'Daniela Castillo Mora', 'dcastillo.mora@gmail.com', '+52 55 6723 8911', 'primera', 'presencial', 'Valoración General', dFut3, '17:00', 2)
     ];
     this.write(this.KEYS.bookings, bookings);
 
     const blocked = {};
     bookings.forEach(b => {
-      blocked[b.day] = blocked[b.day] || [];
-      if (!blocked[b.day].includes(b.time)) blocked[b.day].push(b.time);
+      if (!this.isPastDate(b.year, b.month, b.day)) {
+        const dKey = this.dateKey(b.year, b.month, b.day);
+        blocked[dKey] = blocked[dKey] || [];
+        if (!blocked[dKey].includes(b.time)) blocked[dKey].push(b.time);
+      }
     });
     this.write(this.KEYS.blocked, blocked);
 
