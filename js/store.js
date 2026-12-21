@@ -425,6 +425,60 @@ const VDT = {
     return target;
   },
 
+  // Propone una nueva fecha y horario por causas externas (la paciente puede confirmar o elegir otra)
+  proposeReschedule(folio, newYear, newMonth, newDay, newTime, reason) {
+    const bookings = this.read(this.KEYS.bookings, []);
+    const target = bookings.find(b => b.folio === folio);
+    if (!target) return null;
+
+    const nYear = Number(newYear);
+    const nMonth = Number(newMonth);
+    const nDay = Number(newDay);
+    const cleanReason = String(reason || '').trim() || 'Por causas externas en la agenda de la Lic. Valeria de la Torre, te proponemos mover tu cita a esta nueva fecha y horario. Puedes confirmarla con un clic o elegir otro día disponible.';
+
+    target.proposedReschedule = {
+      year: nYear,
+      month: nMonth,
+      day: nDay,
+      dateLabel: this.formatShortDate(nYear, nMonth, nDay),
+      fullDateLabel: this.formatFullDate(nYear, nMonth, nDay),
+      time: newTime,
+      reason: cleanReason,
+      proposedAt: new Date().toISOString(),
+      status: 'pending'
+    };
+    target.rescheduleAllowed = true;
+    target.emergencyReason = cleanReason;
+    target.rescheduleConfirmedByPatient = false;
+    target.rescheduleStatusLabel = 'Propuesta enviada (esperando confirmación)';
+
+    this.write(this.KEYS.bookings, bookings);
+    return target;
+  },
+
+  // La paciente confirma la fecha sugerida por la nutrióloga con 1 clic
+  acceptProposedReschedule(folio) {
+    const bookings = this.read(this.KEYS.bookings, []);
+    const target = bookings.find(b => b.folio === folio);
+    if (!target || !target.proposedReschedule) return null;
+
+    const p = target.proposedReschedule;
+    const updated = this.rescheduleBooking(folio, p.day, p.time, 'paciente_acepto_propuesta', p.reason, p.year, p.month);
+    if (!updated) return null;
+
+    const nextList = this.read(this.KEYS.bookings, []);
+    const rec = nextList.find(b => b.folio === folio);
+    if (rec) {
+      rec.proposedReschedule = null;
+      rec.rescheduleAllowed = false;
+      rec.rescheduleConfirmedByPatient = true;
+      rec.rescheduleStatusLabel = 'Nueva fecha confirmada por paciente';
+      this.write(this.KEYS.bookings, nextList);
+      return rec;
+    }
+    return updated;
+  },
+
   // Reprograma una cita (adelantada o pospuesta, mismo mes o meses posteriores)
   rescheduleBooking(folio, newDay, newTime, byWho = 'nutriologa', note = '', newYear = 2026, newMonth = 10) {
     const bookings = this.read(this.KEYS.bookings, []);
@@ -470,9 +524,17 @@ const VDT = {
     target.day = nDay;
     target.dateLabel = this.formatShortDate(nYear, nMonth, nDay);
     target.time = newTime;
+    target.proposedReschedule = null;
     target.rescheduleAllowed = false;
     target.rescheduledAt = new Date().toISOString();
     target.rescheduledBy = byWho;
+    if (byWho === 'paciente') {
+      target.rescheduleConfirmedByPatient = true;
+      target.rescheduleStatusLabel = 'Paciente eligió otra fecha';
+    } else if (byWho === 'paciente_acepto_propuesta') {
+      target.rescheduleConfirmedByPatient = true;
+      target.rescheduleStatusLabel = 'Nueva fecha confirmada por paciente';
+    }
     if (note) target.rescheduleNote = note;
 
     this.write(this.KEYS.bookings, bookings);

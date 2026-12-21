@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261221-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261221-2" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -160,7 +160,7 @@
     </section>
   </main>
 
-  <script src="js/store.js?v=20261221-1"></script>
+  <script src="js/store.js?v=20261221-2"></script>
   <script>
     let session = null;
     const patientCalState = {}; // { [folio]: { year, month, day, time } }
@@ -205,7 +205,32 @@
           patientCalState[b.folio] = { year: fb.year, month: fb.month, day: fb.day, time: fb.time };
         }
 
-        const rescheduleBox = b.rescheduleAllowed ? `
+        const hasProposal = b.proposedReschedule && b.proposedReschedule.status === 'pending';
+        const rescheduleBox = hasProposal ? `
+          <div style="width:100%; margin-top:0.85rem; padding:1.15rem; background:#FFF8EB; border:1.5px solid #DEB074; border-radius:16px;">
+            <div style="display:flex; align-items:center; gap:0.45rem; font-weight:700; color:#8C5820; font-size:0.88rem; margin-bottom:0.35rem;">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span>Propuesta de Nueva Fecha de la Lic. Valeria</span>
+            </div>
+            <p style="font-size:0.82rem; color:#5C4A32; margin:0 0 0.75rem;">
+              <strong>Motivo:</strong> ${esc(b.proposedReschedule.reason)}
+            </p>
+            <div style="background:#FFFFFF; border:1px solid rgba(167,114,55,0.35); border-left:4px solid #3D5540; border-radius:10px; padding:0.75rem 0.95rem; margin-bottom:0.85rem; font-size:0.86rem; color:#253B2E;">
+              <strong>Nueva fecha sugerida:</strong> ${esc(b.proposedReschedule.fullDateLabel || b.proposedReschedule.dateLabel)} · <strong>${VDT.slotLabel(b.proposedReschedule.time)} hrs</strong>
+            </div>
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" style="padding:0.62rem 1.15rem; font-size:0.82rem;" onclick="acceptPatientProposal('${b.folio}')">
+                ✓ Sí, confirmo esta nueva fecha
+              </button>
+              <button type="button" class="btn-outline" style="padding:0.62rem 1.15rem; font-size:0.82rem;" onclick="toggleAltRescheduleCal('${b.folio}')">
+                Elegir otra fecha u horario
+              </button>
+            </div>
+            <div id="patient-alt-cal-wrap-${b.folio}" style="display:none; margin-top:0.95rem; padding-top:0.9rem; border-top:1px dashed rgba(167,114,55,0.35);">
+              <div id="patient-cal-mount-${b.folio}"></div>
+            </div>
+          </div>
+        ` : (b.rescheduleAllowed ? `
           <div style="width:100%; margin-top:0.85rem; padding:1.15rem; background:#FFF8EB; border:1.5px solid #DEB074; border-radius:16px;">
             <div style="display:flex; align-items:center; gap:0.45rem; font-weight:700; color:#8C5820; font-size:0.88rem; margin-bottom:0.35rem;">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -216,7 +241,7 @@
             </p>
             <div id="patient-cal-mount-${b.folio}"></div>
           </div>
-        ` : '';
+        ` : '');
 
         const prevBadge = b.previousDateLabel ? `
           <div style="font-size:0.73rem; color:#7C4F1E; margin-top:0.2rem;">
@@ -226,9 +251,11 @@
 
         const pillBg = b.rescheduleAllowed ? '#FFF4E0' : (b.completed ? '#E3EFE6' : '#EEF3FA');
         const pillColor = b.rescheduleAllowed ? '#8C5820' : (b.completed ? '#253B2E' : '#284B7A');
-        const pillText = b.rescheduleAllowed
-          ? 'Cambio de Fecha Habilitado'
-          : (b.completed ? `✓ Consulta Terminada · ${b.folio}` : `✓ Confirmada · ${b.folio}`);
+        const pillText = hasProposal
+          ? 'Confirmación de Fecha Pendiente'
+          : (b.rescheduleAllowed
+              ? 'Cambio de Fecha Habilitado'
+              : (b.completed ? `✓ Consulta Terminada · ${b.folio}` : `✓ Confirmada · ${b.folio}`));
 
         const notesBox = (b.completed && b.clinicalNotes) ? `
           <div style="width:100%; margin-top:0.7rem; padding:0.9rem 1.05rem; background:#F4F8F4; border-left:4px solid #3D5540; border-radius:10px; font-size:0.83rem; color:#253B2E;">
@@ -258,7 +285,7 @@
           </div>`;
       }).join('');
 
-      bookings.filter(b => b.rescheduleAllowed).forEach(b => renderPatientRescheduleCalendar(b.folio));
+      bookings.filter(b => b.rescheduleAllowed && !(b.proposedReschedule && b.proposedReschedule.status === 'pending')).forEach(b => renderPatientRescheduleCalendar(b.folio));
 
       renderSurveySection(bookings);
       renderFollowUpSection(bookings);
@@ -407,16 +434,48 @@
       `;
     }
 
+    window.toggleAltRescheduleCal = function(folio) {
+      const wrap = document.getElementById(`patient-alt-cal-wrap-${folio}`);
+      if (!wrap) return;
+      const show = wrap.style.display === 'none';
+      wrap.style.display = show ? 'block' : 'none';
+      if (show) renderPatientRescheduleCalendar(folio);
+    };
+
+    function showRescheduleSuccessWithInvite(updated, messageText) {
+      lastFollowUpInvite = VDT.buildCalendarInviteData(updated);
+      const banner = document.getElementById('reschedule-success-banner');
+      if (!banner) return;
+      banner.style.display = 'block';
+      banner.innerHTML = `
+        <div style="margin-bottom:0.55rem;">${esc(messageText)}</div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <a href="${lastFollowUpInvite.gcalUrl}" target="_blank" class="btn-primary" style="padding:0.45rem 0.9rem; font-size:0.76rem; text-decoration:none;">Agregar a Google Calendar</a>
+          <button type="button" onclick="downloadFollowUpICS()" class="btn-outline" style="padding:0.45rem 0.9rem; font-size:0.76rem;">Descargar Invitación .ICS</button>
+        </div>
+      `;
+    }
+
+    window.acceptPatientProposal = function(folio) {
+      const updated = VDT.acceptProposedReschedule(folio);
+      if (updated) {
+        showRescheduleSuccessWithInvite(
+          updated,
+          `✓ ¡Confirmado! Tu cita (${folio}) quedó agendada para el ${updated.dateLabel} de ${VDT.slotLabel(updated.time)} hrs. La Lic. Valeria ya recibió tu confirmación.`
+        );
+        renderPatient();
+      }
+    };
+
     window.confirmPatientReschedule = function(folio) {
       const st = patientCalState[folio];
       if (!st) return;
       const updated = VDT.rescheduleBooking(folio, st.day, st.time, 'paciente', 'Reprogramado por la paciente desde su portal', st.year, st.month);
       if (updated) {
-        const banner = document.getElementById('reschedule-success-banner');
-        if (banner) {
-          banner.style.display = 'block';
-          banner.textContent = `✓ ¡Listo! Tu cita (${folio}) quedó reprogramada para el ${updated.dateLabel} de ${VDT.slotLabel(updated.time)} hrs. La Lic. Valeria ya recibió la actualización.`;
-        }
+        showRescheduleSuccessWithInvite(
+          updated,
+          `✓ ¡Listo! Tu cita (${folio}) quedó reprogramada para el ${updated.dateLabel} de ${VDT.slotLabel(updated.time)} hrs. La Lic. Valeria ya recibió la actualización.`
+        );
         renderPatient();
       }
     };
@@ -1027,6 +1086,11 @@
             const sv = document.getElementById('survey-card');
             if (sv && sv.style.display !== 'none') sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }, 200);
+        } else if (params.get('reprogramar') === '1') {
+          setTimeout(() => {
+            const ap = document.getElementById('appointments-list');
+            if (ap) ap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 200);
         }
         return;
       }
@@ -1038,6 +1102,11 @@
           setTimeout(() => {
             const sv = document.getElementById('survey-card');
             if (sv && sv.style.display !== 'none') sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 200);
+        } else if (params.get('reprogramar') === '1') {
+          setTimeout(() => {
+            const ap = document.getElementById('appointments-list');
+            if (ap) ap.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }, 200);
         }
       }

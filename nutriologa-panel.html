@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261221-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261221-2" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -1156,7 +1156,7 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/store.js?v=20261221-1"></script>
+  <script src="js/store.js?v=20261221-2"></script>
   <script>
     const _todayAdmin = VDT.getTodayParts();
     let currentAdminYear = _todayAdmin.year;
@@ -1258,11 +1258,16 @@
             : `<span class="status-pill status-pending">Pendiente</span>`;
         }
 
-        const reschedBadge = b.rescheduleAllowed
-          ? `<div style="margin-top:0.25rem;"><span class="status-pill status-pending">Cambio Habilitado al Cliente</span></div>`
-          : (b.previousDateLabel
-              ? `<div style="font-size:0.7rem; color:#7C4F1E; margin-top:0.18rem;">Reprogramada (antes: ${b.previousDateLabel})</div>`
-              : '');
+        const reschedBadge = (b.proposedReschedule && b.proposedReschedule.status === 'pending')
+          ? `<div style="margin-top:0.25rem;"><span class="status-pill status-pending">Propuesta: ${escHtml(b.proposedReschedule.dateLabel)} (${VDT.slotLabel(b.proposedReschedule.time)}) · Esperando cliente</span></div>`
+          : (b.rescheduleAllowed
+              ? `<div style="margin-top:0.25rem;"><span class="status-pill status-pending">Cambio Habilitado al Cliente</span></div>`
+              : (b.rescheduleConfirmedByPatient
+                  ? `<div style="margin-top:0.25rem;"><span class="status-pill status-paid">✓ ${escHtml(b.rescheduleStatusLabel || 'Nueva fecha confirmada por paciente')}</span></div>` +
+                    (b.previousDateLabel ? `<div style="font-size:0.7rem; color:#7C4F1E; margin-top:0.15rem;">Antes: ${escHtml(b.previousDateLabel)}</div>` : '')
+                  : (b.previousDateLabel
+                      ? `<div style="font-size:0.7rem; color:#7C4F1E; margin-top:0.18rem;">Reprogramada (antes: ${escHtml(b.previousDateLabel)})</div>`
+                      : '')));
 
         const completedBadge = b.completed
           ? `<div style="margin-top:0.28rem;"><span class="status-pill status-paid">✓ Consulta Terminada</span></div>`
@@ -1886,13 +1891,13 @@
           </span>
         </div>
 
-        <!-- OPCIÓN 1: Calendario Visual Multi-Mes para Adelantar o Posponer Fecha (Nutrióloga) -->
+        <!-- OPCIÓN 1: Proponer Nueva Fecha por Motivo / Causas Externas (Confirmable por la Paciente) -->
         <div style="background:#FFFFFF; border:1.5px solid ${initialMode === 'direct' ? 'var(--color-forest)' : 'rgba(167,114,55,0.25)'}; border-radius:16px; padding:1.2rem; margin-bottom:1.1rem;">
           <h4 style="margin:0 0 0.3rem; font-size:1.12rem; color:var(--color-forest);">
-            Opción 1: Adelantar o Posponer Fecha en el Calendario (Nutrióloga)
+            Opción 1: Proponer Nueva Fecha por Motivo / Causas Externas (Confirmable por la Paciente)
           </h4>
           <p style="margin:0 0 0.9rem; font-size:0.8rem; color:var(--color-sage-dark);">
-            Navega entre los meses con <strong>◀ ▶</strong>, haz clic en el nuevo día (adelantado o posterior) y selecciona la hora disponible.
+            Elige la nueva fecha y horario sugerido y explica brevemente el motivo. A la paciente le llegará un correo donde podrá confirmar tu sugerencia con 1 clic o elegir otra fecha disponible.
           </p>
 
           <div class="modal-cal-split">
@@ -1900,7 +1905,7 @@
             <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.25); border-radius:14px; padding:0.85rem;">
               <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.6rem;">
                 <button type="button" class="btn-mini" style="padding:0.25rem 0.6rem;" onclick="changeModalCalMonth(-1)">◀</button>
-                <strong id="modal-cal-month-label" style="font-family:var(--font-heading); font-size:1.15rem; color:var(--color-forest);">Noviembre 2026</strong>
+                <strong id="modal-cal-month-label" style="font-family:var(--font-heading); font-size:1.15rem; color:var(--color-forest);">Mes actual</strong>
                 <button type="button" class="btn-mini" style="padding:0.25rem 0.6rem;" onclick="changeModalCalMonth(1)">▶</button>
               </div>
               <div class="day-selector" id="modal-cal-days-grid" style="margin-bottom:0;"></div>
@@ -1909,21 +1914,26 @@
             <!-- Horarios de 13:00 a 21:00 hrs -->
             <div>
               <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--color-pine); margin-bottom:0.45rem;">
-                Horarios del <span id="modal-selected-date-text" style="color:var(--color-bronze);">12 Nov 2026</span>:
+                Horarios del <span id="modal-selected-date-text" style="color:var(--color-bronze);">día seleccionado</span>:
               </div>
               <div id="modal-cal-hours-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem;"></div>
             </div>
           </div>
 
+          <div style="margin-top:0.85rem;">
+            <label for="direct-reason-input" style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--color-pine);">Motivo del cambio (causas externas) que verá la paciente:</label>
+            <input type="text" id="direct-reason-input" class="input-sm" style="margin-top:0.3rem;" value="${escHtml(b.proposedReschedule?.reason || 'Por causas externas en la agenda de la Lic. Valeria de la Torre, te proponemos mover tu cita a esta nueva fecha y horario. Puedes confirmarla con un clic o elegir otro día disponible.')}" />
+          </div>
+
           <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.6rem; margin-top:0.95rem; padding-top:0.85rem; border-top:1px solid #EFE7DC;">
             <div style="font-size:0.82rem; color:var(--color-forest);">
-              <strong>Nueva cita seleccionada:</strong> <span id="modal-summary-selection" style="color:var(--color-bronze); font-weight:700;">—</span>
+              <strong>Nueva fecha sugerida:</strong> <span id="modal-summary-selection" style="color:var(--color-bronze); font-weight:700;">—</span>
             </div>
             <button type="button" class="btn btn-primary" style="padding:0.58rem 1.2rem; font-size:0.79rem;" onclick="saveDirectReschedule('${b.folio}')">
-              Guardar Nueva Fecha →
+              Enviar Propuesta de Nueva Fecha al Cliente →
             </button>
           </div>
-          <div id="direct-resched-feedback" style="margin-top:0.65rem; font-size:0.8rem; font-weight:700; display:none;"></div>
+          <div id="direct-resched-feedback" style="margin-top:0.65rem; font-size:0.8rem; display:none;"></div>
         </div>
 
         <!-- OPCIÓN 2: Emergencia — Enviar correo al cliente para que él mismo elija su nuevo día -->
@@ -2033,35 +2043,71 @@
 
     window.saveDirectReschedule = function(folio) {
       const { year, month, day, time } = modalCalState;
-      const updated = VDT.rescheduleBooking(folio, day, time, 'nutriologa', 'Fecha ajustada por la Lic. Valeria', year, month);
+      const bookings = VDT.read(VDT.KEYS.bookings, []);
+      const cur = bookings.find(x => x.folio === folio);
+      if (!cur) return;
+
+      const isCurrentSameSlot = Number(cur.year) === year && Number(cur.month) === month && Number(cur.day) === day && cur.time === time;
+      const taken = VDT.getBlockedForDate(year, month, day);
+      if (taken.includes(time) && !isCurrentSameSlot) {
+        alert('Ese horario ya está ocupado por otra cita. Por favor elige otro bloque.');
+        return;
+      }
+      if (!isCurrentSameSlot && VDT.isSlotTooSoon(year, month, day, time)) {
+        alert('Para citas del mismo día, elige un horario con al menos 2 horas de anticipación.');
+        return;
+      }
+
+      const reason = (document.getElementById('direct-reason-input')?.value || '').trim();
+      const updated = VDT.proposeReschedule(folio, year, month, day, time, reason);
       if (!updated) return;
 
-      currentAdminYear = year;
-      currentAdminMonth = month;
-      currentAdminDay = day;
       refreshAll();
-      renderModalCalendar();
 
-      // Enviar notificación al servidor PHP (en Neubox envía correo real; en local responde sin bloquear)
+      const prop = updated.proposedReschedule;
+      const portalUrl = `${location.origin}${location.pathname.replace('nutriologa-panel.html', 'paciente.html')}?email=${encodeURIComponent(updated.patientEmail)}&folio=${encodeURIComponent(updated.folio)}&reprogramar=1`;
+      const mailSubject = encodeURIComponent(`Propuesta de nueva fecha para tu consulta (${updated.folio}) - Lic. Valeria de la Torre`);
+      const mailBody = encodeURIComponent(
+        `Hola ${updated.patientName},\n\n` +
+        `${prop.reason}\n\n` +
+        `Nueva fecha sugerida: ${prop.fullDateLabel}\n` +
+        `Nuevo horario sugerido: ${VDT.slotLabel(prop.time)} hrs\n\n` +
+        `Entra a tu Portal de Paciente para confirmar esta sugerencia con un clic o elegir otra fecha disponible sin costo:\n` +
+        `${portalUrl}\n\n` +
+        `Con cariño,\nLic. Valeria de la Torre\nNutrición Hormonal Femenina`
+      );
+
+      // Enviar notificación al servidor PHP (en Hostinger/Neubox guarda en BD y envía correo real)
       fetch('api/reprogramar-cita.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mode: 'direct',
+          mode: 'proposal',
           folio: updated.folio,
           patientName: updated.patientName,
           patientEmail: updated.patientEmail,
-          newDateLabel: updated.dateLabel,
-          newTimeLabel: VDT.slotLabel(updated.time),
-          previousDateLabel: updated.previousDateLabel
+          reason: prop.reason,
+          newDateISO: VDT.dateKey(year, month, day),
+          newDateLabel: prop.fullDateLabel,
+          newTime: time,
+          newTimeLabel: VDT.slotLabel(time),
+          portalUrl
         })
       }).catch(() => {});
 
       const fb = document.getElementById('direct-resched-feedback');
       if (fb) {
         fb.style.display = 'block';
-        fb.style.color = '#253B2E';
-        fb.innerHTML = `✓ ¡Cita reprogramada con éxito para el <strong>${updated.dateLabel} (${VDT.slotLabel(updated.time)} hrs)</strong>! El calendario y el portal de la paciente ya se actualizaron.`;
+        fb.innerHTML = `
+          <div style="background:#E3EFE6; border:1px solid #83917B; color:#253B2E; padding:0.85rem 1rem; border-radius:12px;">
+            <strong>✓ Propuesta enviada · Esperando confirmación de ${escHtml(updated.patientName)}</strong><br>
+            <span style="font-size:0.78rem;">Sugerencia: <strong>${escHtml(prop.fullDateLabel)} · ${VDT.slotLabel(prop.time)} hrs</strong>. La paciente ya puede confirmarla con 1 clic o elegir otra fecha en Mi Portal.</span>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.55rem;">
+              <a href="mailto:${updated.patientEmail}?subject=${mailSubject}&body=${mailBody}" class="btn-mini" style="text-decoration:none;">Enviar desde mi Correo</a>
+              <a href="${portalUrl}" target="_blank" class="btn-mini" style="text-decoration:none; background:var(--color-forest); color:#FEFAFA;">Abrir Portal de ${escHtml(updated.patientName.split(' ')[0])} para probar confirmación →</a>
+            </div>
+          </div>
+        `;
       }
     };
 

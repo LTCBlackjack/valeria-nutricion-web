@@ -26,6 +26,14 @@ CREATE TABLE IF NOT EXISTS `reservas` (
   `mp_payment_id` VARCHAR(80) NULL,
   `calendario_sincronizado` TINYINT(1) NOT NULL DEFAULT 0,
   `correos_enviados` TINYINT(1) NOT NULL DEFAULT 0,
+  `reprogramacion_estado` ENUM('ninguna', 'propuesta_pendiente', 'cambio_libre_habilitado', 'confirmada_paciente', 'reprogramada_directo') NOT NULL DEFAULT 'ninguna',
+  `fecha_propuesta` DATE NULL,
+  `hora_propuesta` VARCHAR(20) NULL,
+  `motivo_reprogramacion` TEXT NULL,
+  `fecha_anterior` VARCHAR(60) NULL,
+  `consulta_terminada` TINYINT(1) NOT NULL DEFAULT 0,
+  `indicaciones_clinicas` TEXT NULL,
+  `terminada_en` TIMESTAMP NULL,
   `creado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `actualizado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_fecha_hora` (`fecha_cita`, `hora_cita`),
@@ -47,8 +55,9 @@ CREATE TABLE IF NOT EXISTS `cuestionario_preguntas` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `codigo` VARCHAR(32) NOT NULL UNIQUE,
   `etiqueta` VARCHAR(280) NOT NULL,
-  `tipo` ENUM('text', 'textarea', 'single', 'multiple', 'scale', 'yesno') NOT NULL DEFAULT 'text',
+  `tipo` ENUM('text', 'textarea', 'date', 'single', 'multiple', 'scale', 'yesno', 'grid') NOT NULL DEFAULT 'text',
   `opciones_json` JSON NULL COMMENT 'Arreglo JSON de opciones cuando tipo es single o multiple',
+  `meta_json` JSON NULL COMMENT 'Metadatos: section, sectionIntro, note, scale (min/max/labels), grid (rows/columns), dependsOn',
   `obligatoria` TINYINT(1) NOT NULL DEFAULT 1,
   `orden` INT UNSIGNED NOT NULL DEFAULT 1,
   `activa` TINYINT(1) NOT NULL DEFAULT 1,
@@ -91,6 +100,36 @@ CREATE TABLE IF NOT EXISTS `especialidades` (
   `tipo_preseleccion` ENUM('primera', 'seguimiento') NOT NULL DEFAULT 'primera',
   `orden` INT UNSIGNED NOT NULL DEFAULT 1,
   `activa` TINYINT(1) NOT NULL DEFAULT 1,
+  `actualizado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Encuestas de satisfacción enviadas tras finalizar cada consulta
+CREATE TABLE IF NOT EXISTS `encuestas_satisfaccion` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `folio_reserva` VARCHAR(20) NOT NULL UNIQUE,
+  `paciente_nombre` VARCHAR(140) NOT NULL,
+  `paciente_email` VARCHAR(140) NOT NULL,
+  `calificacion_general` TINYINT UNSIGNED NOT NULL,
+  `calificacion_claridad` TINYINT UNSIGNED NOT NULL,
+  `nps` TINYINT UNSIGNED NOT NULL,
+  `area_mejora` TEXT NULL,
+  `comentario_resena` TEXT NULL,
+  `autoriza_publicar` TINYINT(1) NOT NULL DEFAULT 0,
+  `enviado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_encuesta_email` (`paciente_email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Horario semanal base de la nutrióloga (0=Domingo .. 6=Sábado; aplica a todos los meses)
+CREATE TABLE IF NOT EXISTS `horario_semanal_base` (
+  `dia_semana` TINYINT UNSIGNED PRIMARY KEY COMMENT '0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb',
+  `activo` TINYINT(1) NOT NULL DEFAULT 0,
+  `actualizado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Excepciones puntuales por fecha (sobrescriben el horario semanal base)
+CREATE TABLE IF NOT EXISTS `dias_excepcion` (
+  `fecha` DATE PRIMARY KEY,
+  `habilitado` TINYINT(1) NOT NULL DEFAULT 1,
   `actualizado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
