@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261222-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261222-2" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -1161,8 +1161,44 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/store.js?v=20261222-1"></script>
+  <script src="js/api-config.js?v=20261222-2"></script>
+  <script src="js/store.js?v=20261222-2"></script>
   <script>
+    function getAdminAuthObj() {
+      try { return JSON.parse(sessionStorage.getItem(VDT.KEYS.adminAuth) || 'null'); } catch (_) { return null; }
+    }
+    function getAdminToken() {
+      const obj = getAdminAuthObj();
+      return (obj && obj.token) ? obj.token : '';
+    }
+    async function hydrateAdminFromServer() {
+      const token = getAdminToken();
+      if (!window.VDT_API || !VDT_API.isEnabled() || !token) return false;
+      try {
+        const data = await VDT_API.request('/api/admin/dashboard', { token });
+        if (!data || !data.ok) return false;
+        if (data.schedule) VDT_API.applyScheduleToStore(data.schedule);
+        if (Array.isArray(data.bookings)) VDT.write(VDT.KEYS.bookings, data.bookings);
+        if (Array.isArray(data.responses)) VDT.write(VDT.KEYS.responses, data.responses);
+        if (Array.isArray(data.surveys)) VDT.write(VDT.KEYS.surveys, data.surveys);
+        if (Array.isArray(data.specialties)) {
+          VDT.write(VDT.KEYS.specialties, data.specialties);
+          VDT.write(VDT.KEYS.specialtiesVersion, 2);
+        }
+        if (Array.isArray(data.customQuestionnaire) && data.customQuestionnaire.length > 0) {
+          const curQ = VDT.getQuestionnaire();
+          curQ.questions = data.customQuestionnaire;
+          VDT.write(VDT.KEYS.questionnaire, curQ);
+        }
+        return true;
+      } catch (err) {
+        if (err.status === 401) {
+          sessionStorage.removeItem(VDT.KEYS.adminAuth);
+          checkAdminSession();
+        }
+        return false;
+      }
+    }
     const _todayAdmin = VDT.getTodayParts();
     let currentAdminYear = _todayAdmin.year;
     let currentAdminMonth = _todayAdmin.month;
@@ -1341,6 +1377,15 @@
       renderWeeklyBaseBar();
       renderDaySelector();
       renderSlotsGrid();
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request('/api/admin/schedule/weekly', {
+          method: 'PUT',
+          token: getAdminToken(),
+          body: { weeklyDays: VDT.getWeeklyDays() }
+        }).then(d => {
+          if (d && d.schedule) VDT_API.applyScheduleToStore(d.schedule);
+        }).catch(() => {});
+      }
     };
 
     window.changeAdminMonth = function(delta) {
@@ -1445,6 +1490,15 @@
       VDT.setDayHoursPreset(currentAdminYear, currentAdminMonth, currentAdminDay, preset);
       renderDaySelector();
       renderSlotsGrid();
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request('/api/admin/schedule/day-preset', {
+          method: 'POST',
+          token: getAdminToken(),
+          body: { dateISO: VDT.dateKey(currentAdminYear, currentAdminMonth, currentAdminDay), preset }
+        }).then(d => {
+          if (d && d.schedule) VDT_API.applyScheduleToStore(d.schedule);
+        }).catch(() => {});
+      }
     };
 
     window.triggerDayEmergency = function(dayNum) {
@@ -1483,13 +1537,24 @@
         item.addEventListener('click', () => {
           if (item.dataset.paid === '1') return;
           const time = item.dataset.time;
+          const dateISO = VDT.dateKey(currentAdminYear, currentAdminMonth, currentAdminDay);
+          const wasClosed = !VDT.getAvailableDaysForMonth(currentAdminYear, currentAdminMonth).includes(currentAdminDay);
           // Si el día estaba cerrado, abrirlo primero para que el cambio tenga efecto
-          if (!VDT.getAvailableDaysForMonth(currentAdminYear, currentAdminMonth).includes(currentAdminDay)) {
+          if (wasClosed) {
             VDT.setDayOverride(currentAdminYear, currentAdminMonth, currentAdminDay, true);
             renderDaySelector();
           }
           VDT.toggleBlockedSlotForDate(currentAdminYear, currentAdminMonth, currentAdminDay, time);
           renderSlotsGrid();
+          if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+            const chain = wasClosed
+              ? VDT_API.request('/api/admin/schedule/override', { method: 'PUT', token: getAdminToken(), body: { dateISO, enabled: true } })
+              : Promise.resolve();
+            chain
+              .then(() => VDT_API.request('/api/admin/schedule/slot-toggle', { method: 'POST', token: getAdminToken(), body: { dateISO, timeSlot: time } }))
+              .then(d => { if (d && d.schedule) VDT_API.applyScheduleToStore(d.schedule); })
+              .catch(() => {});
+          }
         });
       });
     }
@@ -1793,6 +1858,13 @@
         if (!updated) return;
         document.getElementById('complete-email-preview-mount').innerHTML = renderSurveyEmailPreview(updated);
         refreshAll();
+        if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+          VDT_API.request(`/api/admin/bookings/${encodeURIComponent(folio)}/complete`, {
+            method: 'POST',
+            token: getAdminToken(),
+            body: { clinicalNotes: notes }
+          }).catch(() => {});
+        }
       });
 
       document.getElementById('complete-modal').classList.add('open');
@@ -2083,23 +2155,37 @@
         `Con cariño,\nLic. Valeria de la Torre\nNutrición Hormonal Femenina`
       );
 
-      // Enviar notificación al servidor PHP (en Hostinger/Neubox guarda en BD y envía correo real)
-      fetch('api/reprogramar-cita.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'proposal',
-          folio: updated.folio,
-          patientName: updated.patientName,
-          patientEmail: updated.patientEmail,
-          reason: prop.reason,
-          newDateISO: VDT.dateKey(year, month, day),
-          newDateLabel: prop.fullDateLabel,
-          newTime: time,
-          newTimeLabel: VDT.slotLabel(time),
-          portalUrl
-        })
-      }).catch(() => {});
+      // Enviar notificación al servidor (Node.js/PostgreSQL en Render o PHP/MySQL en Hostinger)
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request(`/api/admin/bookings/${encodeURIComponent(updated.folio)}/reschedule`, {
+          method: 'POST',
+          token: getAdminToken(),
+          body: {
+            mode: 'proposal',
+            reason: prop.reason,
+            newDateISO: VDT.dateKey(year, month, day),
+            newTime: time,
+            portalUrl
+          }
+        }).catch(() => {});
+      } else {
+        fetch('api/reprogramar-cita.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'proposal',
+            folio: updated.folio,
+            patientName: updated.patientName,
+            patientEmail: updated.patientEmail,
+            reason: prop.reason,
+            newDateISO: VDT.dateKey(year, month, day),
+            newDateLabel: prop.fullDateLabel,
+            newTime: time,
+            newTimeLabel: VDT.slotLabel(time),
+            portalUrl
+          })
+        }).catch(() => {});
+      }
 
       const fb = document.getElementById('direct-resched-feedback');
       if (fb) {
@@ -2134,19 +2220,31 @@
         `Con cariño,\nLic. Valeria de la Torre\nNutrición Hormonal Femenina`
       );
 
-      // En producción (Neubox) dispara el correo HTML automático desde el servidor
-      fetch('api/reprogramar-cita.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'emergency',
-          folio: updated.folio,
-          patientName: updated.patientName,
-          patientEmail: updated.patientEmail,
-          reason: updated.emergencyReason,
-          portalUrl
-        })
-      }).catch(() => {});
+      // Enviar notificación al servidor (Node.js/PostgreSQL en Render o PHP/MySQL en Hostinger)
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request(`/api/admin/bookings/${encodeURIComponent(updated.folio)}/reschedule`, {
+          method: 'POST',
+          token: getAdminToken(),
+          body: {
+            mode: 'emergency',
+            reason: updated.emergencyReason,
+            portalUrl
+          }
+        }).catch(() => {});
+      } else {
+        fetch('api/reprogramar-cita.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'emergency',
+            folio: updated.folio,
+            patientName: updated.patientName,
+            patientEmail: updated.patientEmail,
+            reason: updated.emergencyReason,
+            portalUrl
+          })
+        }).catch(() => {});
+      }
 
       const fb = document.getElementById('emergency-resched-feedback');
       if (fb) {
@@ -2584,6 +2682,13 @@
       fb.textContent = '✓ ¡Cuestionario guardado! Ya está activo en el Portal del Paciente.';
       fb.style.color = '#253B2E';
       renderQuestionnaireStats();
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request('/api/admin/questionnaire', {
+          method: 'PUT',
+          token: getAdminToken(),
+          body: { questions: draftQuestionnaire.questions }
+        }).catch(() => {});
+      }
     });
 
     document.getElementById('btn-reset-questions').addEventListener('click', () => {
@@ -2766,6 +2871,13 @@
     window.markRem = function(folio, type) {
       VDT.markReminderSent(folio, type);
       setTimeout(renderRemindersDashboard, 150);
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request(`/api/admin/bookings/${encodeURIComponent(folio)}/reminder`, {
+          method: 'POST',
+          token: getAdminToken(),
+          body: { type }
+        }).catch(() => {});
+      }
     };
 
     /* ----------------------------------------------------------------------
@@ -2990,6 +3102,13 @@
         ? `✓ ¡Guardado! Las ${draftSpecialties.length} especialidades ya se muestran en la página web.`
         : '⚠️ Guardado sin especialidades: la sección se ha ocultado de la página web.';
       fb.style.color = '#253B2E';
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        VDT_API.request('/api/admin/specialties', {
+          method: 'PUT',
+          token: getAdminToken(),
+          body: { specialties: draftSpecialties }
+        }).catch(() => {});
+      }
     });
 
     function refreshAll() {
@@ -3048,6 +3167,9 @@
         loginScreen.classList.add('hidden');
         resetAdminIdleTimer();
         refreshAll();
+        hydrateAdminFromServer().then(ok => {
+          if (ok) refreshAll();
+        });
       } else {
         document.body.classList.add('admin-locked');
         loginScreen.classList.remove('hidden');
@@ -3067,7 +3189,44 @@
       const enteredEmail = emailInput.value.trim().toLowerCase();
       const enteredPass  = passInput.value;
 
-      // En servidor PHP (Hostinger), autentica primero en el servidor con cookie HttpOnly
+      // Prioridad 1: Backend Node.js + PostgreSQL en Render (JWT)
+      if (window.VDT_API && VDT_API.isEnabled()) {
+        try {
+          const data = await VDT_API.request('/api/admin/login', {
+            method: 'POST',
+            body: { email: enteredEmail, password: enteredPass }
+          });
+          if (data && data.ok && data.token) {
+            sessionStorage.removeItem(ADMIN_LOCK_KEY);
+            errorBox.style.display = 'none';
+            sessionStorage.setItem(VDT.KEYS.adminAuth, JSON.stringify({
+              loggedIn: true,
+              email: data.email,
+              token: data.token,
+              serverAuth: true,
+              loggedAt: new Date().toISOString()
+            }));
+            localStorage.removeItem(VDT.KEYS.adminAuth);
+            await hydrateAdminFromServer();
+            checkAdminSession();
+            return;
+          }
+        } catch (err) {
+          guard.fails = (guard.fails || 0) + 1;
+          if (guard.fails >= 5) {
+            guard.until = Date.now() + 30000;
+            guard.fails = 0;
+            errorBox.textContent = 'Demasiados intentos fallidos. Acceso pausado 30 segundos por seguridad.';
+          } else {
+            errorBox.textContent = err.message || 'Correo o contraseña incorrectos. Verifica tus credenciales.';
+          }
+          sessionStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(guard));
+          errorBox.style.display = 'block';
+          return;
+        }
+      }
+
+      // Prioridad 2: En servidor PHP (Hostinger), autentica primero en el servidor con cookie HttpOnly
       if (location.hostname !== '' && !location.hostname.endsWith('github.io')) {
         try {
           const resp = await fetch('api/auth-nutriologa.php', {
@@ -3148,13 +3307,31 @@
       secModal.classList.remove('open');
     });
 
-    document.getElementById('admin-change-creds-form').addEventListener('submit', (e) => {
+    document.getElementById('admin-change-creds-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const creds = VDT.getAdminCreds();
       const curPass  = document.getElementById('sec-current-pass').value;
       const newEmail = document.getElementById('sec-new-email').value.trim();
       const newPass  = document.getElementById('sec-new-pass').value;
       const fb = document.getElementById('sec-feedback');
+
+      if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        try {
+          await VDT_API.request('/api/admin/change-password', {
+            method: 'POST',
+            token: getAdminToken(),
+            body: { currentPassword: curPass, newPassword: newPass }
+          });
+          fb.style.color = '#253B2E';
+          fb.textContent = '✓ ¡Contraseña actualizada en PostgreSQL!';
+          setTimeout(() => secModal.classList.remove('open'), 1300);
+          return;
+        } catch (err) {
+          fb.style.color = '#8C3B2B';
+          fb.textContent = err.message || 'No se pudo actualizar la contraseña.';
+          return;
+        }
+      }
 
       if (curPass !== creds.pass) {
         fb.style.color = '#8C3B2B';

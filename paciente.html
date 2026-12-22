@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261222-1" />
+  <link rel="stylesheet" href="css/theme.css?v=20261222-2" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -163,7 +163,8 @@
     </section>
   </main>
 
-  <script src="js/store.js?v=20261222-1"></script>
+  <script src="js/api-config.js?v=20261222-2"></script>
+  <script src="js/store.js?v=20261222-2"></script>
   <script>
     let session = null;
     const PATIENT_LOCK_KEY = 'vdt_patient_login_guard';
@@ -191,7 +192,34 @@
       return VDT.read(VDT.KEYS.bookings, []).filter(b => b.patientEmail.toLowerCase() === email && b.status === 'pagado');
     }
 
-    function login(e) {
+    function applyPatientBundle(data) {
+      if (!data) return;
+      if (window.VDT_API && data.schedule) VDT_API.applyScheduleToStore(data.schedule);
+      if (Array.isArray(data.bookings)) VDT.write(VDT.KEYS.bookings, data.bookings);
+      if (Array.isArray(data.responses)) VDT.write(VDT.KEYS.responses, data.responses);
+      if (Array.isArray(data.surveys)) VDT.write(VDT.KEYS.surveys, data.surveys);
+    }
+
+    async function syncPatientFromServer() {
+      if (!window.VDT_API || !VDT_API.isEnabled() || !session || !session.token) return false;
+      try {
+        await VDT_API.hydratePublicState();
+        const data = await VDT_API.request('/api/patient/me', { token: session.token });
+        if (data && data.ok) {
+          applyPatientBundle(data);
+          return true;
+        }
+      } catch (err) {
+        if (err.status === 401) {
+          session = null;
+          sessionStorage.removeItem(VDT.KEYS.session);
+          location.reload();
+        }
+      }
+      return false;
+    }
+
+    async function login(e) {
       if (e) e.preventDefault();
       const errEl = document.getElementById('login-error');
       const guard = JSON.parse(sessionStorage.getItem(PATIENT_LOCK_KEY) || '{"fails":0,"until":0}');
@@ -204,6 +232,37 @@
 
       const email = document.getElementById('login-email').value.trim().toLowerCase();
       const folio = document.getElementById('login-folio').value.trim().toUpperCase();
+
+      if (window.VDT_API && VDT_API.isEnabled()) {
+        try {
+          await VDT_API.hydratePublicState();
+          const data = await VDT_API.request('/api/patient/login', {
+            method: 'POST',
+            body: { email, folio }
+          });
+          sessionStorage.removeItem(PATIENT_LOCK_KEY);
+          errEl.style.display = 'none';
+          applyPatientBundle(data);
+          session = { ...data.session, token: data.token };
+          sessionStorage.setItem(VDT.KEYS.session, JSON.stringify(session));
+          resetPatientIdleTimer();
+          renderPatient();
+          return;
+        } catch (err) {
+          guard.fails = (guard.fails || 0) + 1;
+          if (guard.fails >= 5) {
+            guard.until = Date.now() + 30000;
+            guard.fails = 0;
+            errEl.textContent = 'Demasiados intentos fallidos. Acceso pausado 30 segundos por seguridad.';
+          } else {
+            errEl.textContent = err.message || 'No encontramos una reserva pagada con ese correo y folio.';
+          }
+          sessionStorage.setItem(PATIENT_LOCK_KEY, JSON.stringify(guard));
+          errEl.style.display = 'block';
+          return;
+        }
+      }
+
       const match = findPaidBookings(email).find(b => b.folio.toUpperCase() === folio);
       if (!match) {
         guard.fails = (guard.fails || 0) + 1;
@@ -496,7 +555,29 @@
       `;
     }
 
-    window.acceptPatientProposal = function(folio) {
+    window.acceptPatientProposal = async function(folio) {
+      if (window.VDT_API && VDT_API.isEnabled() && session && session.token) {
+        try {
+          const data = await VDT_API.request('/api/patient/reschedule/accept', {
+            method: 'POST',
+            token: session.token,
+            body: { folio }
+          });
+          applyPatientBundle(data);
+          const updated = data.booking;
+          if (updated) {
+            showRescheduleSuccessWithInvite(
+              updated,
+              `✓ ¡Confirmado! Tu cita (${folio}) quedó agendada para el ${updated.dateLabel} de ${VDT.slotLabel(updated.time)} hrs. La Lic. Valeria ya recibió tu confirmación.`
+            );
+            renderPatient();
+          }
+          return;
+        } catch (err) {
+          alert(err.message || 'No se pudo confirmar la fecha propuesta.');
+          return;
+        }
+      }
       const updated = VDT.acceptProposedReschedule(folio);
       if (updated) {
         showRescheduleSuccessWithInvite(
@@ -507,9 +588,31 @@
       }
     };
 
-    window.confirmPatientReschedule = function(folio) {
+    window.confirmPatientReschedule = async function(folio) {
       const st = patientCalState[folio];
       if (!st) return;
+      if (window.VDT_API && VDT_API.isEnabled() && session && session.token) {
+        try {
+          const data = await VDT_API.request('/api/patient/reschedule/pick', {
+            method: 'POST',
+            token: session.token,
+            body: { folio, dateISO: VDT.dateKey(st.year, st.month, st.day), timeSlot: st.time }
+          });
+          applyPatientBundle(data);
+          const updated = data.booking;
+          if (updated) {
+            showRescheduleSuccessWithInvite(
+              updated,
+              `✓ ¡Listo! Tu cita (${folio}) quedó reprogramada para el ${updated.dateLabel} de ${VDT.slotLabel(updated.time)} hrs. La Lic. Valeria ya recibió la actualización.`
+            );
+            renderPatient();
+          }
+          return;
+        } catch (err) {
+          alert(err.message || 'No se pudo reprogramar la cita.');
+          return;
+        }
+      }
       const updated = VDT.rescheduleBooking(folio, st.day, st.time, 'paciente', 'Reprogramado por la paciente desde su portal', st.year, st.month);
       if (updated) {
         showRescheduleSuccessWithInvite(
@@ -603,7 +706,7 @@
         });
       });
 
-      document.getElementById('satisfaction-survey-form').addEventListener('submit', (e) => {
+      document.getElementById('satisfaction-survey-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.currentTarget;
         const rating = Number((form.querySelector('input[name="sv_rating"]:checked') || {}).value || 5);
@@ -612,6 +715,19 @@
         const improvementComment = (form.querySelector('[name="sv_improve"]') || {}).value?.trim() || '';
         const reviewQuote = (form.querySelector('[name="sv_review"]') || {}).value?.trim() || '';
         const allowPublish = Boolean((form.querySelector('[name="sv_publish"]') || {}).checked);
+
+        if (window.VDT_API && VDT_API.isEnabled() && session && session.token) {
+          try {
+            await VDT_API.request('/api/patient/survey', {
+              method: 'POST',
+              token: session.token,
+              body: { folio: pendingSurveyBooking.folio, rating, clarityRating, nps, improvementComment, reviewQuote, allowPublish }
+            });
+          } catch (err) {
+            alert(err.message || 'No se pudo enviar tu encuesta. Intenta de nuevo.');
+            return;
+          }
+        }
 
         VDT.saveSurvey({
           folio: pendingSurveyBooking.folio,
@@ -825,9 +941,58 @@
       `;
     }
 
-    window.confirmFollowUpBooking = function() {
+    window.confirmFollowUpBooking = async function() {
       const bookings = findPaidBookings(session.email);
       const last = bookings[bookings.length - 1] || {};
+      if (window.VDT_API && VDT_API.isEnabled() && session && session.token) {
+        try {
+          const consentIso = new Date().toISOString();
+          const data = await VDT_API.request('/api/checkout/preferencia', {
+            method: 'POST',
+            body: {
+              patientName: session.name,
+              patientEmail: session.email,
+              patientPhone: last.patientPhone || '',
+              type: 'seguimiento',
+              modality: followUpCalState.modality,
+              focus: last.focus || 'Seguimiento de Plan',
+              dateISO: VDT.dateKey(followUpCalState.year, followUpCalState.month, followUpCalState.day),
+              timeSlot: followUpCalState.time,
+              notes: 'Agendado desde Mi Portal',
+              consentPrivacyAcceptedAt: consentIso,
+              consentPoliciesAcceptedAt: consentIso
+            }
+          });
+          if (data && data.init_point) {
+            window.location.href = data.init_point;
+            return;
+          }
+          if (data && data.booking) {
+            await syncPatientFromServer();
+            const b = data.booking;
+            lastFollowUpInvite = VDT.buildCalendarInviteData(b);
+            const banner = document.getElementById('followup-success-banner');
+            banner.style.display = 'block';
+            banner.innerHTML = `
+              <div style="font-size:0.75rem; font-weight:700; color:#EBBE7C; text-transform:uppercase; letter-spacing:0.08em;">✓ Pago Aprobado · Folio ${esc(b.folio)}</div>
+              <h3 style="color:#FEFAFA; font-size:1.5rem; margin:0.25rem 0 0.35rem;">¡Tu Consulta de Seguimiento está confirmada!</h3>
+              <p style="margin:0 0 0.9rem; font-size:0.86rem; color:#DCE5DB;">
+                ${esc(b.dateLabel)} · ${VDT.slotLabel(b.time)} hrs (${esc(b.modalityLabel)}).
+              </p>
+              <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                <a href="${lastFollowUpInvite.gcalUrl}" target="_blank" class="btn-gold" style="padding:0.6rem 1.1rem; font-size:0.8rem; text-decoration:none;">Agregar a Google Calendar</a>
+                <button type="button" onclick="downloadFollowUpICS()" class="btn-outline" style="border-color:#EBBE7C; color:#EBBE7C; padding:0.6rem 1.1rem; font-size:0.8rem;">Descargar Invitación .ICS</button>
+              </div>
+            `;
+            renderPatient();
+            banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+        } catch (err) {
+          alert(err.message || 'No se pudo agendar el seguimiento.');
+          return;
+        }
+      }
       const res = VDT.bookFollowUp({
         patientEmail: session.email,
         patientName: session.name,
@@ -1103,6 +1268,21 @@
         consentBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
+      const consentIso = new Date().toISOString();
+      if (window.VDT_API && VDT_API.isEnabled() && session && session.token) {
+        VDT_API.request('/api/patient/questionnaire', {
+          method: 'POST',
+          token: session.token,
+          body: { folio: session.folio, answers, healthDataConsentAt: consentIso }
+        }).then(data => {
+          applyPatientBundle(data);
+          renderPatient();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }).catch(err => {
+          alert(err.message || 'No se pudo guardar tu cuestionario.');
+        });
+        return;
+      }
       const responses = VDT.read(VDT.KEYS.responses, []);
       responses.push({
         id: VDT.newId('r'),
@@ -1110,8 +1290,8 @@
         patientEmail: session.email,
         patientName: session.name,
         questionnaireVersion: q.updatedAt,
-        healthDataConsentAt: new Date().toISOString(),
-        submittedAt: new Date().toISOString(),
+        healthDataConsentAt: consentIso,
+        submittedAt: consentIso,
         answers
       });
       VDT.write(VDT.KEYS.responses, responses);
@@ -1145,6 +1325,9 @@
       if (stored) {
         session = JSON.parse(stored);
         renderPatient();
+        syncPatientFromServer().then(ok => {
+          if (ok) renderPatient();
+        });
         if (params.get('encuesta') === '1') {
           setTimeout(() => {
             const sv = document.getElementById('survey-card');

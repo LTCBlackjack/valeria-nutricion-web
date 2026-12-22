@@ -1,0 +1,26 @@
+{
+  "name": "valeria-nutricion-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend Node.js (Express) + PostgreSQL para Lic. Valeria de la Torre — Nutrición Hormonal Femenina",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "db:init": "node -e \"require('./src/db').initDb().then(() => process.exit(0))\"",
+    "cron:reminders": "node src/cron-reminders.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.9.16",
+    "pg": "^8.13.1"
+  }
+}

@@ -66,7 +66,15 @@ function startHoldCountdown(expiresAt) {
 }
 
 window.addEventListener('pagehide', () => {
-  if (bookingState.holdToken) VDT.releaseSlotHold(bookingState.holdToken);
+  if (bookingState.holdToken) {
+    VDT.releaseSlotHold(bookingState.holdToken);
+    if (window.VDT_API && VDT_API.isEnabled()) {
+      VDT_API.request(`/api/holds/${encodeURIComponent(bookingState.holdToken)}`, {
+        method: 'DELETE',
+        keepalive: true
+      }).catch(() => {});
+    }
+  }
 });
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -83,7 +91,7 @@ function getBlocked() {
 /* --------------------------------------------------------------------------
    1. INICIALIZACIÓN
    -------------------------------------------------------------------------- */
-function initApp() {
+async function initApp() {
   renderSpecialtiesSection();
   renderCalendarDays();
   renderTimeSlots();
@@ -91,8 +99,18 @@ function initApp() {
   initScrollReveal();
   init3DTiltCards();
   initGoldDustCanvas();
-  checkMercadoPagoReturnUrl();
   if (!IS_HEATMAP_PREVIEW) initAnalyticsTracking();
+
+  // Si el backend de Render está configurado, hidratar estado real desde PostgreSQL
+  if (window.VDT_API && VDT_API.isEnabled()) {
+    await VDT_API.hydratePublicState();
+    renderSpecialtiesSection();
+    renderCalendarDays();
+    renderTimeSlots();
+    updateSummary();
+    init3DTiltCards();
+  }
+  await checkMercadoPagoReturnUrl();
 
   // Sincronización en tiempo real cuando la nutrióloga edita/oculta especialidades u horarios en otra pestaña o regresa con el navegador
   const syncLiveChanges = () => {
@@ -173,11 +191,49 @@ function renderSpecialtiesSection() {
   }
 }
 
-function checkMercadoPagoReturnUrl() {
+async function checkMercadoPagoReturnUrl() {
   const params = new URLSearchParams(window.location.search);
   if (params.get('pago') === 'aprobado') {
     bookingState.folio = params.get('folio') || bookingState.folio;
-    document.getElementById('conf-folio').textContent = bookingState.folio;
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    set('conf-folio', bookingState.folio);
+
+    if (bookingState.folio && window.VDT_API && VDT_API.isEnabled()) {
+      try {
+        const res = await VDT_API.request(`/api/checkout/status/${encodeURIComponent(bookingState.folio)}`);
+        if (res && res.ok && res.booking) {
+          const b = res.booking;
+          bookingState.type = b.type;
+          bookingState.modality = b.modality;
+          bookingState.focus = b.focus;
+          bookingState.selectedYear = b.year;
+          bookingState.selectedMonth = b.month;
+          bookingState.selectedDay = b.day;
+          bookingState.selectedDateLabel = b.fullDateLabel || b.dateLabel;
+          bookingState.selectedTime = b.time;
+          bookingState.price = b.price;
+          bookingState.lastEmail = b.patientEmail;
+          const when = `${bookingState.selectedDateLabel} · ${VDT.slotLabel(b.time)} hrs`;
+          set('mail-patient-to', b.patientEmail);
+          set('mail-patient-name', b.patientName);
+          set('mail-patient-service', `${b.typeLabel} (${b.focus})`);
+          set('mail-patient-datetime', when);
+          set('mail-patient-modality', b.modalityLabel);
+          set('mail-nutri-patient', `${b.patientName} (${b.patientEmail})`);
+          set('mail-nutri-phone', b.patientPhone);
+          set('mail-nutri-amount', `$${b.price}.00 MXN (${String(b.status || 'PAGADO').toUpperCase()} · ${b.folio})`);
+          const gcalBtn = document.getElementById('gcal-link-btn');
+          if (gcalBtn) gcalBtn.href = buildGoogleCalendarUrl(b.patientName);
+          const qBox = document.getElementById('questionnaire-cta-box');
+          const qLink = document.getElementById('questionnaire-cta-link');
+          if (qBox && qLink) {
+            qBox.style.display = b.type === 'primera' ? 'flex' : 'none';
+            qLink.href = `paciente.html?email=${encodeURIComponent(b.patientEmail)}&folio=${encodeURIComponent(b.folio)}`;
+          }
+        }
+      } catch (_) {}
+    }
+
     showStep3();
     setTimeout(launchGoldenCelebration, 350);
   }
@@ -597,6 +653,12 @@ function goToStep1() {
   stopHoldCountdown();
   if (bookingState.holdToken) {
     VDT.releaseSlotHold(bookingState.holdToken);
+    if (window.VDT_API && VDT_API.isEnabled()) {
+      VDT_API.request(`/api/holds/${encodeURIComponent(bookingState.holdToken)}`, {
+        method: 'DELETE',
+        keepalive: true
+      }).catch(() => {});
+    }
   }
   document.getElementById('booking-main-view').style.display = 'grid';
   document.getElementById('step-1-panel').style.display = 'block';
@@ -605,22 +667,48 @@ function goToStep1() {
   setActivePill(1);
 }
 
-function goToStep2() {
+async function goToStep2() {
   const y = bookingState.selectedYear;
   const m = bookingState.selectedMonth;
   const d = bookingState.selectedDay;
   bookingState.holdToken = bookingState.holdToken || VDT.newId('hold');
-  const holdRes = VDT.holdSlotForDate
-    ? VDT.holdSlotForDate(y, m, d, bookingState.selectedTime, bookingState.holdToken)
-    : { ok: true, expiresAt: Date.now() + 15 * 60000 };
 
-  if (!holdRes.ok) {
-    alert(holdRes.error || 'Por favor selecciona un día y horario disponible (con al menos 2 horas de anticipación si es para hoy).');
-    renderCalendarDays();
-    renderTimeSlots();
-    return;
+  let expiresAt = Date.now() + 15 * 60000;
+  if (window.VDT_API && VDT_API.isEnabled()) {
+    try {
+      const apiHold = await VDT_API.request('/api/holds', {
+        method: 'POST',
+        body: {
+          dateISO: VDT.dateKey(y, m, d),
+          timeSlot: bookingState.selectedTime,
+          holdToken: bookingState.holdToken
+        }
+      });
+      expiresAt = apiHold.expiresAt || expiresAt;
+      if (VDT.holdSlotForDate) {
+        VDT.holdSlotForDate(y, m, d, bookingState.selectedTime, bookingState.holdToken);
+      }
+    } catch (err) {
+      alert(err.message || 'Este horario ya no está disponible. Por favor elige otro.');
+      await VDT_API.hydratePublicState();
+      renderCalendarDays();
+      renderTimeSlots();
+      return;
+    }
+  } else {
+    const holdRes = VDT.holdSlotForDate
+      ? VDT.holdSlotForDate(y, m, d, bookingState.selectedTime, bookingState.holdToken)
+      : { ok: true, expiresAt };
+    if (!holdRes.ok) {
+      alert(holdRes.error || 'Por favor selecciona un día y horario disponible (con al menos 2 horas de anticipación si es para hoy).');
+      renderCalendarDays();
+      renderTimeSlots();
+      return;
+    }
+    expiresAt = holdRes.expiresAt;
   }
-  startHoldCountdown(holdRes.expiresAt);
+
+  startHoldCountdown(expiresAt);
   document.getElementById('booking-main-view').style.display = 'grid';
   document.getElementById('step-1-panel').style.display = 'none';
   document.getElementById('step-2-panel').style.display = 'block';
@@ -673,6 +761,75 @@ async function processPaymentAndBook(event) {
     renderCalendarDays();
     renderTimeSlots();
     return;
+  }
+
+  // Backend Node.js + PostgreSQL en Render (prioridad cuando VDT_API_BASE está configurado)
+  if (window.VDT_API && VDT_API.isEnabled()) {
+    try {
+      const data = await VDT_API.request('/api/checkout/preferencia', {
+        method: 'POST',
+        body: {
+          patientName,
+          patientEmail,
+          patientPhone,
+          type: bookingState.type,
+          modality: bookingState.modality,
+          focus: bookingState.focus,
+          dateISO: VDT.dateKey(y, m, d),
+          timeSlot: bookingState.selectedTime,
+          notes: patientNotes,
+          holdToken: bookingState.holdToken,
+          consentPrivacyAcceptedAt: consentIso,
+          consentPoliciesAcceptedAt: consentIso
+        }
+      });
+      if (data && data.ok && data.init_point) {
+        stopHoldCountdown();
+        window.location.href = data.init_point;
+        return;
+      }
+      if (data && data.ok && data.booking) {
+        // Entorno Render aún sin MP_ACCESS_TOKEN real: reserva ya guardada en PostgreSQL
+        stopHoldCountdown();
+        bookingState.folio = data.booking.folio;
+        bookingState.lastEmail = patientEmail;
+        const when = `${bookingState.selectedDateLabel} · ${VDT.slotLabel(bookingState.selectedTime)} hrs`;
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        set('conf-folio', bookingState.folio);
+        set('mail-patient-to', patientEmail);
+        set('mail-patient-name', patientName);
+        set('mail-patient-service', `${VDT.TYPES[bookingState.type]} (${bookingState.focus})`);
+        set('mail-patient-datetime', when);
+        set('mail-patient-modality', VDT.MODALITIES[bookingState.modality]);
+        set('mail-nutri-patient', `${patientName} (${patientEmail})`);
+        set('mail-nutri-phone', patientPhone);
+        set('mail-nutri-amount', `$${bookingState.price}.00 MXN (PAGADO · ${bookingState.folio})`);
+        document.getElementById('gcal-link-btn').href = buildGoogleCalendarUrl(patientName);
+        const qBox = document.getElementById('questionnaire-cta-box');
+        const qLink = document.getElementById('questionnaire-cta-link');
+        if (qBox && qLink) {
+          qBox.style.display = bookingState.type === 'primera' ? 'flex' : 'none';
+          qLink.href = `paciente.html?email=${encodeURIComponent(patientEmail)}&folio=${encodeURIComponent(bookingState.folio)}`;
+        }
+        await VDT_API.hydratePublicState();
+        showStep3();
+        launchGoldenCelebration();
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origBtnHtml;
+        return;
+      }
+    } catch (err) {
+      alert(err.message || 'No se pudo procesar tu reserva. Intenta nuevamente.');
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = origBtnHtml;
+      if (err.status === 409) {
+        await VDT_API.hydratePublicState();
+        goToStep1();
+        renderCalendarDays();
+        renderTimeSlots();
+      }
+      return;
+    }
   }
 
   // En servidor con PHP + MySQL (Hostinger), genera preferencia oficial de Checkout Pro y redirige

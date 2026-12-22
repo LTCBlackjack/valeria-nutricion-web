@@ -1,0 +1,116 @@
+# ============================================================================
+# RENDER BLUEPRINT — LIC. VALERIA DE LA TORRE (NUTRICIÓN HORMONAL FEMENINA)
+# Arquitectura: Static Site + Web Service (Node.js) + PostgreSQL + Cron Job
+# ============================================================================
+
+services:
+  # 1. Sitio público y portales (HTML / CSS / JS)
+  - type: web
+    name: valeria-nutricion-web
+    runtime: static
+    staticPublishPath: .
+    pullRequestPreviewsEnabled: false
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+
+  # 2. Backend API (Node.js + Express + Mercado Pago + PostgreSQL)
+  - type: web
+    name: valeria-nutricion-api
+    runtime: node
+    plan: starter
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Mexico_City
+      - key: DATABASE_URL
+        fromDatabase:
+          name: valeria-nutricion-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SITE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      - key: MP_PUBLIC_KEY
+        sync: false
+      - key: NUTRIOLOGA_EMAIL
+        value: valeria.delatorre.nutricion@gmail.com
+      - key: ADMIN_EMAIL
+        value: valeria.delatorre.nutricion@gmail.com
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SENDER_EMAIL
+        sync: false
+      - key: SENDER_NAME
+        value: "Lic. Valeria de la Torre · Nutrición Hormonal"
+
+  # 3. Recordatorios automáticos de citas (24h y 2h antes) cada 30 minutos
+  - type: cron
+    name: valeria-nutricion-cron
+    runtime: node
+    plan: starter
+    rootDir: backend
+    schedule: "*/30 * * * *"
+    buildCommand: npm install
+    startCommand: npm run cron:reminders
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Mexico_City
+      - key: DATABASE_URL
+        fromDatabase:
+          name: valeria-nutricion-db
+          property: connectionString
+      - key: SITE_URL
+        sync: false
+      - key: NUTRIOLOGA_EMAIL
+        value: valeria.delatorre.nutricion@gmail.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SENDER_EMAIL
+        sync: false
+      - key: SENDER_NAME
+        value: "Lic. Valeria de la Torre · Nutrición Hormonal"
+
+databases:
+  # 4. Base de datos PostgreSQL pagada y administrada
+  - name: valeria-nutricion-db
+    plan: basic-256mb
+    databaseName: valeria_nutricion
+    user: valeria_admin
