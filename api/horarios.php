@@ -9,6 +9,14 @@
  * - POST: Permite a la nutrióloga bloquear o liberar un horario desde su panel.
  */
 
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path'     => '/',
+    'httponly' => true,
+    'samesite' => 'Strict',
+    'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
+session_start();
 header('Content-Type: application/json; charset=utf-8');
 
 $configFile = file_exists(__DIR__ . '/config.local.php')
@@ -20,7 +28,10 @@ try {
     $pdo = getDbConnection();
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        // 1. Obtener horarios bloqueados
+        // 0. Limpiar bloqueos temporales expirados (> 15 min)
+        $pdo->exec('DELETE FROM horarios_bloqueo_temporal WHERE expira_en < NOW()');
+
+        // 1. Obtener horarios bloqueados definitivos
         $stmtBlk = $pdo->query('SELECT fecha, hora, motivo FROM horarios_bloqueados ORDER BY fecha ASC, hora ASC');
         $bloqueadosRows = $stmtBlk->fetchAll();
 
@@ -32,6 +43,19 @@ try {
             }
             if (!in_array($row['hora'], $blockedByDay[$dayNum], true)) {
                 $blockedByDay[$dayNum][] = $row['hora'];
+            }
+        }
+
+        // 1b. Mezclar bloqueos temporales activos (proceso de pago en curso)
+        $stmtHolds = $pdo->query('SELECT fecha, hora, expira_en FROM horarios_bloqueo_temporal WHERE expira_en >= NOW() ORDER BY fecha ASC, hora ASC');
+        $activeHolds = $stmtHolds->fetchAll();
+        foreach ($activeHolds as $hold) {
+            $dayNum = (int)date('j', strtotime($hold['fecha']));
+            if (!isset($blockedByDay[$dayNum])) {
+                $blockedByDay[$dayNum] = [];
+            }
+            if (!in_array($hold['hora'], $blockedByDay[$dayNum], true)) {
+                $blockedByDay[$dayNum][] = $hold['hora'];
             }
         }
 
@@ -61,6 +85,12 @@ try {
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (empty($_SESSION['vdt_admin_logged_in'])) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'error' => 'No autorizado. Inicia sesión en el panel administrativo.']);
+            exit;
+        }
+
         $input = json_decode(file_get_contents('php://input'), true);
         $action = $input['action'] ?? 'toggle_slot';
         $fecha  = $input['fecha'] ?? date('Y-m-d');

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261221-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261222-1" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -746,14 +746,6 @@
                 Sesiones de 1 hora entre las 13:00 y las 21:00 hrs. Incluye estado del cuestionario previo de 1ª consulta.
               </p>
             </div>
-            <div style="display:flex; gap:0.5rem;">
-              <button type="button" id="btn-add-demo" class="btn btn-outline" style="padding:0.45rem 0.9rem; font-size:0.76rem;">
-                + Simular Cita Nueva
-              </button>
-              <button type="button" id="btn-reset-demo" class="btn-mini">
-                Restaurar Demo
-              </button>
-            </div>
           </div>
 
           <div class="table-wrap">
@@ -842,6 +834,19 @@
 
           <div class="slot-toggle-grid" id="admin-slots-grid"></div>
         </div>
+      </div>
+
+      <!-- Recordatorios Automáticos de Próximas Citas (24h y 2h) -->
+      <div class="panel-card" style="margin-top:1.4rem;">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Recordatorios Automáticos de Próximas Citas (24h y 2h)</h2>
+            <p style="margin:0.2rem 0 0; font-size:0.83rem; color:var(--color-sage-dark);">
+              Envía recordatorios en 1 clic por correo o WhatsApp. En Hostinger, el script <code>api/cron-recordatorios.php</code> los envía automáticamente cada 30 minutos.
+            </p>
+          </div>
+        </div>
+        <div id="reminders-dashboard-box"></div>
       </div>
     </section>
 
@@ -1156,7 +1161,7 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/store.js?v=20261221-2"></script>
+  <script src="js/store.js?v=20261222-1"></script>
   <script>
     const _todayAdmin = VDT.getTodayParts();
     let currentAdminYear = _todayAdmin.year;
@@ -1168,10 +1173,11 @@
       'sobre-mi':       { label: '2. Sobre la Nutrióloga', yOrder: 1 },
       'especialidades': { label: '3. Especialidades Clínicas', yOrder: 2 },
       'tarifas':        { label: '4. Tarifas ($650/$400/$750)', yOrder: 3 },
-      'como-funciona':  { label: '5. Proceso de Atención', yOrder: 4 },
-      'reservar':       { label: '6. Calendario y Pago (13–21h)', yOrder: 5 },
-      'testimonios':    { label: '7. Testimonios de Pacientes', yOrder: 6 },
-      'faq':            { label: '8. Preguntas Frecuentes', yOrder: 7 }
+      'programas':      { label: '5. Programas (RESET 30 y Paquetes)', yOrder: 4 },
+      'como-funciona':  { label: '6. Proceso de Atención', yOrder: 5 },
+      'reservar':       { label: '7. Calendario y Pago (13–21h)', yOrder: 6 },
+      'testimonios':    { label: '8. Testimonios de Pacientes', yOrder: 7 },
+      'faq':            { label: '9. Preguntas Frecuentes', yOrder: 8 }
     };
 
     const TYPE_LABELS = {
@@ -2707,50 +2713,60 @@
        ---------------------------------------------------------------------- */
     document.getElementById('client-search').addEventListener('input', renderClientsMetrics);
 
-    document.getElementById('btn-add-demo').addEventListener('click', () => {
-      const bookings = VDT.read(VDT.KEYS.bookings, []);
-      const mod = Math.random() > 0.45 ? 'virtual' : 'presencial';
-      const type = Math.random() > 0.35 ? 'primera' : 'seguimiento';
-      const hour = VDT.HOURS[Math.floor(Math.random() * VDT.HOURS.length)];
-      const newBooking = {
-        folio: 'VT-' + Math.floor(1000 + Math.random() * 9000),
-        patientName: 'Lucía Fernanda Gómez',
-        patientEmail: 'lucia.gomez@gmail.com',
-        patientPhone: '+52 55 9182 3341',
-        type,
-        typeLabel: VDT.TYPES[type],
-        modality: mod,
-        modalityLabel: VDT.MODALITIES[mod],
-        focus: 'SOP y Resistencia a la Insulina',
-        day: currentAdminDay,
-        dateLabel: `${currentAdminDay} Nov 2026`,
-        time: hour,
-        price: VDT.getPrice(mod, type),
-        status: 'pagado',
-        createdAt: new Date().toISOString()
-      };
-      bookings.unshift(newBooking);
-      VDT.write(VDT.KEYS.bookings, bookings);
+    function renderRemindersDashboard() {
+      const mount = document.getElementById('reminders-dashboard-box');
+      if (!mount) return;
+      const upcoming = VDT.read(VDT.KEYS.bookings, [])
+        .filter(b => b.status === 'pagado' && !b.completed && !VDT.isPastDate(Number(b.year), Number(b.month), Number(b.day)))
+        .sort((a, b) => {
+          const da = new Date(Number(a.year), Number(a.month), Number(a.day), parseInt(String(a.time || '13:00'), 10)).getTime();
+          const db = new Date(Number(b.year), Number(b.month), Number(b.day), parseInt(String(b.time || '13:00'), 10)).getTime();
+          return da - db;
+        });
 
-      const blocked = VDT.read(VDT.KEYS.blocked, {});
-      blocked[currentAdminDay] = blocked[currentAdminDay] || [];
-      if (!blocked[currentAdminDay].includes(hour)) blocked[currentAdminDay].push(hour);
-      VDT.write(VDT.KEYS.blocked, blocked);
+      if (upcoming.length === 0) {
+        mount.innerHTML = `<p style="font-size:0.84rem; color:var(--color-sage-dark); margin:0;">No hay citas próximas pendientes de recordatorio por el momento.</p>`;
+        return;
+      }
 
-      refreshAll();
-    });
+      mount.innerHTML = `
+        <div style="display:grid; gap:0.75rem;">
+          ${upcoming.map(b => {
+            const apptMs = new Date(Number(b.year), Number(b.month), Number(b.day), parseInt(String(b.time || '13:00'), 10)).getTime();
+            const hrsLeft = Math.max(0, Math.round((apptMs - Date.now()) / 3600000));
+            const timeLabel = hrsLeft < 24 ? `Faltan ~${hrsLeft} h` : `Faltan ~${Math.round(hrsLeft / 24)} día(s)`;
+            const cleanPhone = String(b.patientPhone || '').replace(/\D/g, '');
+            const waText = encodeURIComponent(`Hola ${b.patientName}, te recordamos tu consulta (${b.folio}) con la Lic. Valeria de la Torre el ${b.dateLabel} de ${VDT.slotLabel(b.time)} hrs (${b.modalityLabel}). ¡Nos vemos pronto!`);
+            const mailSubj = encodeURIComponent(`Recordatorio de tu consulta (${b.folio}) — Lic. Valeria de la Torre`);
+            const mailBody = encodeURIComponent(`Hola ${b.patientName},\n\nTe recordamos tu consulta programada:\n- Fecha: ${b.dateLabel}\n- Horario: ${VDT.slotLabel(b.time)} hrs\n- Modalidad: ${b.modalityLabel}\n- Folio: ${b.folio}\n\nSi tienes cualquier duda, contáctanos por WhatsApp.\n\nCon cariño,\nLic. Valeria de la Torre`);
+            return `
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; background:#FAF6F0; border:1px solid rgba(167,114,55,0.25); border-radius:12px; padding:0.85rem 1rem; font-size:0.82rem;">
+                <div>
+                  <strong style="color:var(--color-forest);">${escHtml(b.patientName)}</strong>
+                  <span style="color:var(--color-bronze); font-family:monospace; font-weight:700;"> · ${escHtml(b.folio)}</span>
+                  <div style="font-size:0.76rem; color:var(--color-sage-dark); margin-top:0.15rem;">
+                    ${escHtml(b.dateLabel)} · ${VDT.slotLabel(b.time)} hrs · <strong>${timeLabel}</strong>
+                  </div>
+                  <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.35rem;">
+                    <span class="status-pill ${b.reminder24hSentAt ? 'status-paid' : 'status-pending'}" style="font-size:0.65rem;">${b.reminder24hSentAt ? '✓ Recordatorio 24h enviado' : '24h pendiente'}</span>
+                    <span class="status-pill ${b.reminder2hSentAt ? 'status-paid' : 'status-pending'}" style="font-size:0.65rem;">${b.reminder2hSentAt ? '✓ Recordatorio 2h enviado' : '2h pendiente'}</span>
+                  </div>
+                </div>
+                <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                  <a href="mailto:${escHtml(b.patientEmail)}?subject=${mailSubj}&body=${mailBody}" onclick="markRem('${b.folio}', '24h')" class="btn-mini" style="text-decoration:none;">Enviar Correo (24h)</a>
+                  ${cleanPhone ? `<a href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" rel="noopener" onclick="markRem('${b.folio}', '2h')" class="btn-mini" style="text-decoration:none; background:var(--color-forest); color:#FEFAFA;">WhatsApp (2h)</a>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
 
-    document.getElementById('btn-reset-demo').addEventListener('click', () => {
-      Object.values(VDT.KEYS).forEach(k => localStorage.removeItem(k));
-      const tNow = VDT.getTodayParts();
-      currentAdminYear = tNow.year;
-      currentAdminMonth = tNow.month;
-      currentAdminDay = tNow.day;
-      VDT.seedIfEmpty();
-      draftQuestionnaire = VDT.getQuestionnaire();
-      draftSpecialties = VDT.getSpecialties();
-      refreshAll();
-    });
+    window.markRem = function(folio, type) {
+      VDT.markReminderSent(folio, type);
+      setTimeout(renderRemindersDashboard, 150);
+    };
 
     /* ----------------------------------------------------------------------
        PESTAÑA 4: Especialidades en Salud Hormonal (Añadir / Editar / Ocultar)
@@ -2984,6 +3000,7 @@
       renderSlotsGrid();
       renderClientsMetrics();
       renderSurveysDashboard();
+      renderRemindersDashboard();
       renderQuestionnaireStats();
       renderQuestionnaireEditor();
       renderSpecialtiesEditor();
@@ -2997,6 +3014,22 @@
     const emailInput  = document.getElementById('admin-login-email');
     const passInput   = document.getElementById('admin-login-pass');
     const errorBox    = document.getElementById('admin-login-error');
+    const ADMIN_LOCK_KEY = 'vdt_admin_login_guard';
+    const ADMIN_INACTIVITY_MS = 30 * 60 * 1000;
+    let adminIdleTimer = null;
+
+    function resetAdminIdleTimer() {
+      if (adminIdleTimer) clearTimeout(adminIdleTimer);
+      if (!isAdminAuthenticated()) return;
+      adminIdleTimer = setTimeout(() => {
+        sessionStorage.removeItem(VDT.KEYS.adminAuth);
+        alert('Por seguridad, tu sesión administrativa se cerró tras 30 minutos de inactividad.');
+        checkAdminSession();
+      }, ADMIN_INACTIVITY_MS);
+    }
+    ['click', 'keydown', 'mousemove', 'touchstart'].forEach(ev => {
+      document.addEventListener(ev, () => { if (isAdminAuthenticated()) resetAdminIdleTimer(); }, { passive: true });
+    });
 
     function isAdminAuthenticated() {
       try {
@@ -3013,6 +3046,7 @@
       if (isAdminAuthenticated()) {
         document.body.classList.remove('admin-locked');
         loginScreen.classList.add('hidden');
+        resetAdminIdleTimer();
         refreshAll();
       } else {
         document.body.classList.add('admin-locked');
@@ -3020,18 +3054,68 @@
       }
     }
 
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const creds = VDT.getAdminCreds();
+      const guard = JSON.parse(sessionStorage.getItem(ADMIN_LOCK_KEY) || '{"fails":0,"until":0}');
+      if (guard.until && Date.now() < guard.until) {
+        const secs = Math.ceil((guard.until - Date.now()) / 1000);
+        errorBox.textContent = `Demasiados intentos fallidos. Acceso pausado ${secs} segundos por seguridad.`;
+        errorBox.style.display = 'block';
+        return;
+      }
+
       const enteredEmail = emailInput.value.trim().toLowerCase();
       const enteredPass  = passInput.value;
 
+      // En servidor PHP (Hostinger), autentica primero en el servidor con cookie HttpOnly
+      if (location.hostname !== '' && !location.hostname.endsWith('github.io')) {
+        try {
+          const resp = await fetch('api/auth-nutriologa.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'login', email: enteredEmail, password: enteredPass })
+          });
+          const ct = resp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const data = await resp.json();
+            if (resp.ok && data.loggedIn) {
+              sessionStorage.removeItem(ADMIN_LOCK_KEY);
+              errorBox.style.display = 'none';
+              sessionStorage.setItem(VDT.KEYS.adminAuth, JSON.stringify({ loggedIn: true, email: data.email, serverAuth: true, loggedAt: new Date().toISOString() }));
+              checkAdminSession();
+              return;
+            }
+            if (resp.status === 401) {
+              guard.fails = (guard.fails || 0) + 1;
+              if (guard.fails >= 5) { guard.until = Date.now() + 30000; guard.fails = 0; }
+              sessionStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(guard));
+              errorBox.textContent = 'Correo o contraseña incorrectos. Verifica tus credenciales.';
+              errorBox.style.display = 'block';
+              return;
+            }
+          }
+        } catch (_) {
+          // Respaldo local en entorno estático (GitHub Pages)
+        }
+      }
+
+      const creds = VDT.getAdminCreds();
       if (enteredEmail === creds.email.toLowerCase() && enteredPass === creds.pass) {
+        sessionStorage.removeItem(ADMIN_LOCK_KEY);
         errorBox.style.display = 'none';
         sessionStorage.setItem(VDT.KEYS.adminAuth, JSON.stringify({ loggedIn: true, email: creds.email, loggedAt: new Date().toISOString() }));
         localStorage.removeItem(VDT.KEYS.adminAuth);
         checkAdminSession();
       } else {
+        guard.fails = (guard.fails || 0) + 1;
+        if (guard.fails >= 5) {
+          guard.until = Date.now() + 30000;
+          guard.fails = 0;
+          errorBox.textContent = 'Demasiados intentos fallidos. Acceso pausado 30 segundos por seguridad.';
+        } else {
+          errorBox.textContent = 'Correo o contraseña incorrectos. Verifica tus credenciales.';
+        }
+        sessionStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(guard));
         errorBox.style.display = 'block';
       }
     });

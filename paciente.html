@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261221-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261222-1" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -99,10 +100,8 @@
         <button type="submit" class="btn-primary" style="width: 100%; margin-top: 1.4rem;">Entrar a mi portal →</button>
         <div id="login-error" class="error">No encontramos una reserva pagada con ese correo y folio.</div>
       </form>
-      <p style="font-size: 0.74rem; color: var(--color-sage-dark); text-align: center; margin-top: 1.2rem; line-height: 1.55;">
-        Demo:<br />
-        <code>val.hernandez@outlook.com</code> / <code>VT-8425</code> (consulta terminada: encuesta y seguimiento listos)<br />
-        <code>anasofia.mtz@gmail.com</code> / <code>VT-8410</code> · <code>dcastillo.mora@gmail.com</code> / <code>VT-8489</code> (cuestionario pendiente)
+      <p style="font-size: 0.74rem; color: var(--color-sage-dark); text-align: center; margin-top: 1.1rem; line-height: 1.45;">
+        Tus datos personales y de salud están protegidos. Por seguridad, tu sesión se cierra automáticamente tras 30 minutos de inactividad.
       </p>
     </section>
 
@@ -140,8 +139,12 @@
         <div class="progress"><div id="q-progress"></div></div>
         <form id="q-form" onsubmit="submitQuestionnaire(event)" oninput="updateProgress()" onchange="updateProgress()">
           <div id="q-container"></div>
-          <button type="submit" class="btn-gold" style="width: 100%; margin-top: 1.5rem;">Enviar cuestionario a la Lic. Valeria →</button>
-          <div id="q-error" class="error">Por favor responde las preguntas obligatorias (*).</div>
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; margin-top:1.25rem; padding:0.9rem 1rem; background:#FAF6F0; border:1px solid rgba(167,114,55,0.3); border-radius:12px; font-size:0.82rem; color:var(--color-forest); cursor:pointer;">
+            <input type="checkbox" id="q-health-consent" required style="accent-color:#3D5540; margin-top:0.2rem; flex-shrink:0;" />
+            <span>Otorgo mi <strong>consentimiento expreso</strong> para que la Lic. Valeria de la Torre trate mis datos sensibles de salud exclusivamente para mi valoración y seguimiento nutricional, conforme al Aviso de Privacidad (LFPDPPP). *</span>
+          </label>
+          <button type="submit" class="btn-gold" style="width: 100%; margin-top: 1.15rem;">Enviar cuestionario a la Lic. Valeria →</button>
+          <div id="q-error" class="error">Por favor responde las preguntas obligatorias (*) y acepta el consentimiento de datos de salud.</div>
         </form>
       </div>
 
@@ -160,9 +163,25 @@
     </section>
   </main>
 
-  <script src="js/store.js?v=20261221-2"></script>
+  <script src="js/store.js?v=20261222-1"></script>
   <script>
     let session = null;
+    const PATIENT_LOCK_KEY = 'vdt_patient_login_guard';
+    const PATIENT_INACTIVITY_MS = 30 * 60 * 1000;
+    let patientIdleTimer = null;
+
+    function resetPatientIdleTimer() {
+      if (patientIdleTimer) clearTimeout(patientIdleTimer);
+      if (!session) return;
+      patientIdleTimer = setTimeout(() => {
+        alert('Por tu seguridad, tu sesión se cerró tras 30 minutos de inactividad.');
+        logout();
+      }, PATIENT_INACTIVITY_MS);
+    }
+    ['click', 'keydown', 'mousemove', 'touchstart'].forEach(ev => {
+      document.addEventListener(ev, () => { if (session) resetPatientIdleTimer(); }, { passive: true });
+    });
+
     const patientCalState = {}; // { [folio]: { year, month, day, time } }
     const _firstBook = VDT.getFirstBookableDate();
     const followUpCalState = { modality: 'virtual', year: _firstBook.year, month: _firstBook.month, day: _firstBook.day, time: _firstBook.time };
@@ -174,15 +193,36 @@
 
     function login(e) {
       if (e) e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      const guard = JSON.parse(sessionStorage.getItem(PATIENT_LOCK_KEY) || '{"fails":0,"until":0}');
+      if (guard.until && Date.now() < guard.until) {
+        const secs = Math.ceil((guard.until - Date.now()) / 1000);
+        errEl.textContent = `Demasiados intentos fallidos. Por seguridad, espera ${secs} segundos.`;
+        errEl.style.display = 'block';
+        return;
+      }
+
       const email = document.getElementById('login-email').value.trim().toLowerCase();
       const folio = document.getElementById('login-folio').value.trim().toUpperCase();
       const match = findPaidBookings(email).find(b => b.folio.toUpperCase() === folio);
       if (!match) {
-        document.getElementById('login-error').style.display = 'block';
+        guard.fails = (guard.fails || 0) + 1;
+        if (guard.fails >= 5) {
+          guard.until = Date.now() + 30000;
+          guard.fails = 0;
+          errEl.textContent = 'Demasiados intentos fallidos. Acceso pausado 30 segundos por seguridad.';
+        } else {
+          errEl.textContent = 'No encontramos una reserva pagada con ese correo y folio.';
+        }
+        sessionStorage.setItem(PATIENT_LOCK_KEY, JSON.stringify(guard));
+        errEl.style.display = 'block';
         return;
       }
+      sessionStorage.removeItem(PATIENT_LOCK_KEY);
+      errEl.style.display = 'none';
       session = { email, name: match.patientName, folio };
       sessionStorage.setItem(VDT.KEYS.session, JSON.stringify(session));
+      resetPatientIdleTimer();
       renderPatient();
     }
 
@@ -1057,6 +1097,12 @@
         document.querySelector(`.q-block[data-qid="${missing[0].id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
+      const consentBox = document.getElementById('q-health-consent');
+      if (consentBox && !consentBox.checked) {
+        document.getElementById('q-error').style.display = 'block';
+        consentBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       const responses = VDT.read(VDT.KEYS.responses, []);
       responses.push({
         id: VDT.newId('r'),
@@ -1064,6 +1110,7 @@
         patientEmail: session.email,
         patientName: session.name,
         questionnaireVersion: q.updatedAt,
+        healthDataConsentAt: new Date().toISOString(),
         submittedAt: new Date().toISOString(),
         answers
       });

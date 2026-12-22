@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS `reservas` (
   `consulta_terminada` TINYINT(1) NOT NULL DEFAULT 0,
   `indicaciones_clinicas` TEXT NULL,
   `terminada_en` TIMESTAMP NULL,
+  `consentimiento_privacidad_en` TIMESTAMP NULL,
+  `consentimiento_politicas_en` TIMESTAMP NULL,
+  `recordatorio_24h_enviado` TINYINT(1) NOT NULL DEFAULT 0,
+  `recordatorio_2h_enviado` TINYINT(1) NOT NULL DEFAULT 0,
   `creado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `actualizado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_fecha_hora` (`fecha_cita`, `hora_cita`),
@@ -48,6 +52,19 @@ CREATE TABLE IF NOT EXISTS `horarios_bloqueados` (
   `motivo` VARCHAR(160) NOT NULL DEFAULT 'Bloqueado por Nutrióloga / Cita Pagada',
   `creado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY `uniq_fecha_hora` (`fecha`, `hora`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bloqueo temporal de 15 minutos durante el proceso de pago (Checkout Pro) para evitar reservas duplicadas
+CREATE TABLE IF NOT EXISTS `horarios_bloqueo_temporal` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `fecha` DATE NOT NULL,
+  `hora` VARCHAR(20) NOT NULL,
+  `hold_token` VARCHAR(80) NOT NULL,
+  `folio_pendiente` VARCHAR(20) NULL,
+  `expira_en` DATETIME NOT NULL,
+  `creado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_hold_fecha_hora` (`fecha`, `hora`),
+  INDEX `idx_hold_expira` (`expira_en`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Preguntas del cuestionario de 1ª consulta (100% personalizable por la nutrióloga)
@@ -71,6 +88,7 @@ CREATE TABLE IF NOT EXISTS `cuestionario_respuestas` (
   `paciente_email` VARCHAR(140) NOT NULL,
   `paciente_nombre` VARCHAR(140) NOT NULL,
   `respuestas_json` JSON NOT NULL,
+  `consentimiento_salud_en` TIMESTAMP NULL,
   `enviado_en` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_folio` (`folio_reserva`),
   INDEX `idx_email` (`paciente_email`)

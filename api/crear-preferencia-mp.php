@@ -47,11 +47,20 @@ $modalidad       = $modalidadKey;
 $fechaCita       = trim($input['dateISO'] ?? date('Y-m-d'));
 $horaCita        = trim($input['timeSlot'] ?? '13:00');
 $notas           = trim($input['notes'] ?? '');
+$holdToken       = trim($input['holdToken'] ?? '');
+if ($holdToken === '') {
+    $holdToken = bin2hex(random_bytes(16));
+}
+$consentPrivacidad = !empty($input['consentPrivacyAcceptedAt']) ? date('Y-m-d H:i:s', strtotime($input['consentPrivacyAcceptedAt'])) : date('Y-m-d H:i:s');
+$consentPoliticas  = !empty($input['consentPoliciesAcceptedAt']) ? date('Y-m-d H:i:s', strtotime($input['consentPoliciesAcceptedAt'])) : date('Y-m-d H:i:s');
 
 try {
     $pdo = getDbConnection();
 
-    // 1. Verificar que ese horario no esté ya ocupado/pagado
+    // 0. Limpiar bloqueos temporales expirados (> 15 min)
+    $pdo->exec('DELETE FROM horarios_bloqueo_temporal WHERE expira_en < NOW()');
+
+    // 1. Verificar que ese horario no esté ya ocupado/pagado ni apartado temporalmente por otra sesión
     $stmtCheck = $pdo->prepare('SELECT COUNT(*) FROM horarios_bloqueados WHERE fecha = ? AND hora = ?');
     $stmtCheck->execute([$fechaCita, $horaCita]);
     if ($stmtCheck->fetchColumn() > 0) {
@@ -62,6 +71,26 @@ try {
         ]);
         exit;
     }
+
+    $stmtCheckHold = $pdo->prepare('SELECT COUNT(*) FROM horarios_bloqueo_temporal WHERE fecha = ? AND hora = ? AND expira_en >= NOW() AND hold_token <> ?');
+    $stmtCheckHold->execute([$fechaCita, $horaCita, $holdToken]);
+    if ($stmtCheckHold->fetchColumn() > 0) {
+        http_response_code(409);
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Este horario está siendo pagado en este momento por otra paciente. Por favor intenta en unos minutos o elige otro horario.'
+        ]);
+        exit;
+    }
+
+    // 1b. Registrar / renovar bloqueo temporal de 15 minutos durante Checkout Pro
+    $expiraEn = date('Y-m-d H:i:s', strtotime('+15 minutes'));
+    $stmtHold = $pdo->prepare('
+        INSERT INTO horarios_bloqueo_temporal (fecha, hora, hold_token, folio_pendiente, expira_en)
+        VALUES (?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE hold_token = VALUES(hold_token), folio_pendiente = VALUES(folio_pendiente), expira_en = VALUES(expira_en)
+    ');
+    $stmtHold->execute([$fechaCita, $horaCita, $holdToken, $folio, $expiraEn]);
 
     // 2. Armar la Preferencia de Mercado Pago Checkout Pro
     $preferenceData = [
@@ -107,22 +136,27 @@ try {
     $preferenceId = $mpData['id'] ?? null;
     $initPoint    = $mpData['init_point'] ?? null;
 
-    // 3. Guardar la pre-reserva como "pendiente" en MySQL (NO bloquea el horario hasta que Mercado Pago confirme el pago)
+    // 3. Guardar la pre-reserva como "pendiente" en MySQL (el horario queda apartado 15 min en horarios_bloqueo_temporal hasta que Mercado Pago confirme)
     $stmtInsert = $pdo->prepare('
         INSERT INTO reservas
-        (folio, paciente_nombre, paciente_email, paciente_telefono, servicio, modalidad, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pendiente", ?)
+        (folio, paciente_nombre, paciente_email, paciente_telefono, tipo_consulta, modalidad, enfoque_clinico, servicio, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id, consentimiento_privacidad_en, consentimiento_politicas_en)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pendiente", ?, ?, ?)
     ');
     $stmtInsert->execute([
         $folio, $pacienteNombre, $pacienteEmail, $pacienteTel,
-        $servicio, $modalidad, $fechaCita, $horaCita, $monto, $notas, $preferenceId
+        $tipoConsulta, $modalidad, $enfoqueClinico, $servicio,
+        $fechaCita, $horaCita, $monto, $notas, $preferenceId,
+        $consentPrivacidad, $consentPoliticas
     ]);
 
     echo json_encode([
         'ok' => true,
         'folio' => $folio,
         'preferenceId' => $preferenceId,
-        'initPoint' => $initPoint, // URL de Mercado Pago adonde redirigir al paciente
+        'initPoint' => $initPoint,
+        'init_point' => $initPoint,
+        'holdToken' => $holdToken,
+        'holdExpiresAt' => $expiraEn,
         'httpCode' => $httpCode
     ]);
 } catch (Throwable $e) {

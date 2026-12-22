@@ -7,9 +7,14 @@
    ========================================================================== */
 
 const VDT = {
+  CONFIG: {
+    DEMO_MODE: false
+  },
+  HOLD_MINUTES: 15,
   KEYS: {
     bookings: 'vdt_bookings_v2',
     blocked: 'vdt_blocked_v2',
+    holds: 'vdt_slot_holds_v1',
     questionnaire: 'vdt_questionnaire_v1',
     responses: 'vdt_responses_v1',
     analytics: 'vdt_analytics_v1',
@@ -17,11 +22,13 @@ const VDT = {
     adminAuth: 'vdt_admin_auth_v1',
     adminCreds: 'vdt_admin_creds_v1',
     specialties: 'vdt_specialties_v1',
+    specialtiesVersion: 'vdt_specialties_ver',
     availableDays: 'vdt_available_days_v1',
     availByMonth: 'vdt_avail_by_month_v1',
     weeklyDays: 'vdt_weekly_days_v1',
     dayOverrides: 'vdt_day_overrides_v1',
-    surveys: 'vdt_surveys_v1'
+    surveys: 'vdt_surveys_v1',
+    demoPurged: 'vdt_demo_purged_v1'
   },
 
   // Catálogo de iconos vectoriales de marca (Paleta Bronce/Dorado y Verde Bosque)
@@ -82,8 +89,18 @@ const VDT = {
         id: 'sp3',
         icon: 'ciclo',
         tag: 'Salud Cíclica',
-        title: 'Ciclo Menstrual, Endometriosis y Fertilidad',
-        desc: 'Alimentación antiinflamatoria sincronizada con las fases de tu ciclo para disminuir cólicos, síndrome premenstrual y preparar la fertilidad.',
+        title: 'Ciclo Menstrual y Endometriosis',
+        desc: 'Acompañamiento nutricional personalizado para favorecer el bienestar durante las distintas fases del ciclo menstrual y contribuir al manejo de los síntomas asociados al síndrome premenstrual y la endometriosis.',
+        priceText: 'Desde $650 MXN',
+        type: 'primera',
+        visible: true
+      },
+      {
+        id: 'sp5',
+        icon: 'corazon',
+        tag: 'Transición Hormonal',
+        title: 'Perimenopausia y Menopausia',
+        desc: 'Acompañamiento nutricional personalizado para transitar esta etapa con mayor energía, bienestar metabólico, cuidado óseo y manejo de síntomas hormonales.',
         priceText: 'Desde $650 MXN',
         type: 'primera',
         visible: true
@@ -103,13 +120,15 @@ const VDT = {
 
   getSpecialties() {
     let s = this.read(this.KEYS.specialties, null);
-    if (s === null) {
+    const ver = Number(this.read(this.KEYS.specialtiesVersion, 0));
+    if (s === null || ver < 2) {
       s = this.defaultSpecialties();
       this.write(this.KEYS.specialties, s);
+      this.write(this.KEYS.specialtiesVersion, 2);
     }
     return s.map((item, idx) => ({
       ...item,
-      icon: item.icon || (['hoja', 'destello', 'ciclo', 'seguimiento'][idx % 4]),
+      icon: item.icon || (['hoja', 'destello', 'ciclo', 'corazon', 'seguimiento'][idx % 5]),
       tag: (item.tag || '').replace(/^[^\wÁÉÍÓÚáéíóúÑñ]+\s*/, ''),
       visible: item.visible !== false
     }));
@@ -366,14 +385,58 @@ const VDT = {
     return next;
   },
 
-  // Horas realmente reservables (día habilitado, no pasado, no bloqueado y >= 2h de anticipación)
-  getBookableHoursForDate(year, month, day) {
+  // Bloqueo temporal de horarios (15 min) durante el proceso de pago
+  pruneExpiredHolds() {
+    const now = Date.now();
+    const list = this.read(this.KEYS.holds, []);
+    const active = Array.isArray(list) ? list.filter(h => h && h.expiresAt > now) : [];
+    if (!Array.isArray(list) || active.length !== list.length) {
+      this.write(this.KEYS.holds, active);
+    }
+    return active;
+  },
+
+  getActiveHoldsForDate(year, month, day, excludeToken = null) {
+    const dKey = this.dateKey(Number(year), Number(month), Number(day));
+    return this.pruneExpiredHolds()
+      .filter(h => h.dateKey === dKey && (!excludeToken || h.token !== excludeToken))
+      .map(h => h.time);
+  },
+
+  holdSlotForDate(year, month, day, time, holdToken) {
+    const y = Number(year), m = Number(month), d = Number(day);
+    const active = this.pruneExpiredHolds().filter(h => h.token !== holdToken);
+    const blocked = this.getBlockedForDate(y, m, d);
+    const heldByOthers = active.filter(h => h.dateKey === this.dateKey(y, m, d)).map(h => h.time);
+    if (blocked.includes(time) || heldByOthers.includes(time) || this.isSlotTooSoon(y, m, d, time)) {
+      return { ok: false, error: 'Este horario está siendo reservado por otra paciente o ya no está disponible. Por favor elige otro.' };
+    }
+    const expiresAt = Date.now() + this.HOLD_MINUTES * 60000;
+    active.push({
+      token: holdToken,
+      dateKey: this.dateKey(y, m, d),
+      time,
+      expiresAt
+    });
+    this.write(this.KEYS.holds, active);
+    return { ok: true, expiresAt };
+  },
+
+  releaseSlotHold(holdToken) {
+    if (!holdToken) return;
+    const active = this.pruneExpiredHolds().filter(h => h.token !== holdToken);
+    this.write(this.KEYS.holds, active);
+  },
+
+  // Horas realmente reservables (día habilitado, no pasado, no bloqueado, sin hold ajeno y >= 2h de anticipación)
+  getBookableHoursForDate(year, month, day, excludeToken = null) {
     const y = Number(year), m = Number(month), d = Number(day);
     if (this.isPastDate(y, m, d)) return [];
     const availDays = this.getAvailableDaysForMonth(y, m);
     if (!availDays.includes(d)) return [];
     const blocked = this.getBlockedForDate(y, m, d);
-    return this.HOURS.filter(hr => !blocked.includes(hr) && !this.isSlotTooSoon(y, m, d, hr));
+    const held = this.getActiveHoldsForDate(y, m, d, excludeToken);
+    return this.HOURS.filter(hr => !blocked.includes(hr) && !held.includes(hr) && !this.isSlotTooSoon(y, m, d, hr));
   },
 
   // Encuentra la primera fecha y hora reservable a partir de hoy (o del mes indicado)
@@ -548,6 +611,17 @@ const VDT = {
     return this.read(this.KEYS.bookings, []).filter(
       b => String(b.patientEmail || '').toLowerCase() === clean && b.status === 'pagado'
     );
+  },
+
+  // Marca un recordatorio automático (24h o 2h) como enviado
+  markReminderSent(folio, type = '24h') {
+    const bookings = this.read(this.KEYS.bookings, []);
+    const target = bookings.find(b => b.folio === folio);
+    if (!target) return null;
+    if (type === '2h') target.reminder2hSentAt = new Date().toISOString();
+    else target.reminder24hSentAt = new Date().toISOString();
+    this.write(this.KEYS.bookings, bookings);
+    return target;
   },
 
   // Marca una consulta como terminada con indicaciones y habilita encuesta + seguimiento
@@ -1789,10 +1863,10 @@ const VDT = {
         submittedAt: new Date(Date.now() - 5 * 86400000).toISOString(),
         answers: {
           q6: 'Arquitecta independiente, horarios flexibles entre obra y estudio (9:00 a 17:30 hrs).',
-          q7: 'Quiero preparar mi cuerpo y reserva nutricional para buscar embarazo en los próximos meses.',
+          q7: 'Quiero mejorar mi energía, balancear mis comidas y regular síntomas de mi ciclo menstrual.',
           q8: ['Cambios en mi ciclo menstrual'],
-          q9: 'Optimizar mi fertilidad, aprender a comer según las fases de mi ciclo y cubrir micronutrientes clave.',
-          q10: 'No sabía qué suplementos ni qué ajustes hacer al dejar anticonceptivos.',
+          q9: 'Aprender a comer según las fases de mi ciclo y cubrir micronutrientes clave.',
+          q10: 'No sabía qué ajustes hacer al dejar anticonceptivos.',
           q11: ['Ninguna de las anteriores'],
           q12: '',
           q13: 'No',
@@ -1854,10 +1928,10 @@ const VDT = {
           q69: 'Tengo flexibilidad en mi presupuesto',
           q70: 'Para 2 personas',
           q71: ['Horarios cambiantes o poco predecibles'],
-          q72: 'Estructurar mi alimentación preconcepcional y saber qué laboratorios solicitar.',
+          q72: 'Estructurar mi alimentación diaria y saber qué laboratorios solicitar.',
           q73: 10,
           q74: 'Suspendí anticonceptivos orales hace 4 meses.',
-          q75: 'Acompañamiento cercano y basado en evidencia científica para fertilidad.'
+          q75: 'Acompañamiento cercano y basado en evidencia científica para bienestar hormonal.'
         }
       }
     ];
@@ -1868,6 +1942,45 @@ const VDT = {
      ---------------------------------------------------------------------- */
   seedIfEmpty() {
     this.getQuestionnaire();
+    this.getSpecialties();
+
+    // Modo producción: purga única de datos de demostración previos y arranque limpio sin pacientes ficticios
+    if (!this.CONFIG.DEMO_MODE) {
+      if (!this.read(this.KEYS.demoPurged, false)) {
+        const demoFolios = new Set(['VT-8410', 'VT-8425', 'VT-8451', 'VT-8478', 'VT-8489']);
+        const bList = this.read(this.KEYS.bookings, []);
+        const cleanBookings = Array.isArray(bList) ? bList.filter(b => b && !demoFolios.has(b.folio)) : [];
+        this.write(this.KEYS.bookings, cleanBookings);
+
+        const rList = this.read(this.KEYS.responses, []);
+        const cleanResponses = Array.isArray(rList) ? rList.filter(r => r && !demoFolios.has(r.folio)) : [];
+        this.write(this.KEYS.responses, cleanResponses);
+
+        const sList = this.read(this.KEYS.surveys, []);
+        const cleanSurveys = Array.isArray(sList) ? sList.filter(s => s && s.id !== 'sv-demo-1' && !demoFolios.has(s.folio)) : [];
+        this.write(this.KEYS.surveys, cleanSurveys);
+
+        const ana = this.read(this.KEYS.analytics, null);
+        if (ana && ana.demo) {
+          this.write(this.KEYS.analytics, { sessions: 0, docHeight: 7800, sections: {}, clicks: [], elements: {} });
+        }
+
+        // Recalcular horarios bloqueados solo con citas reales vigentes
+        if (cleanBookings.length === 0) {
+          this.write(this.KEYS.blocked, {});
+        }
+        this.write(this.KEYS.demoPurged, true);
+      }
+
+      if (!this.read(this.KEYS.bookings, null)) this.write(this.KEYS.bookings, []);
+      if (!this.read(this.KEYS.blocked, null)) this.write(this.KEYS.blocked, {});
+      if (!this.read(this.KEYS.responses, null)) this.write(this.KEYS.responses, []);
+      if (!this.read(this.KEYS.surveys, null)) this.write(this.KEYS.surveys, []);
+      if (!this.read(this.KEYS.analytics, null)) {
+        this.write(this.KEYS.analytics, { sessions: 0, docHeight: 7800, sections: {}, clicks: [], elements: {} });
+      }
+      return;
+    }
 
     const existingResponses = this.read(this.KEYS.responses, null);
     if (!existingResponses || (existingResponses[0] && existingResponses[0].schemaVersion !== 3)) {
@@ -1957,7 +2070,7 @@ const VDT = {
         true,
         'Plan antiinflamatorio fase 1, hidratación mínima de 2L/día y registro semanal de síntomas digestivos antes del seguimiento.'
       ),
-      mk('VT-8451', 'Carolina Vega Soto', 'caro.vega@gmail.com', '+52 81 8392 7710', 'primera', 'virtual', 'Ciclo Menstrual y Fertilidad', dFut1, '14:00', 6),
+      mk('VT-8451', 'Carolina Vega Soto', 'caro.vega@gmail.com', '+52 81 8392 7710', 'primera', 'virtual', 'Ciclo Menstrual y Endometriosis', dFut1, '14:00', 6),
       mk('VT-8478', 'Ana Sofía Martínez', 'anasofia.mtz@gmail.com', '+52 55 4829 1034', 'seguimiento', 'virtual', 'SOP y Resistencia a la Insulina', dFut2, '19:00', 3),
       mk('VT-8489', 'Daniela Castillo Mora', 'dcastillo.mora@gmail.com', '+52 55 6723 8911', 'primera', 'presencial', 'Valoración General', dFut3, '17:00', 2)
     ];
@@ -1996,7 +2109,7 @@ const VDT = {
       { y: 0.2, x: 0.75, n: 24, s: 'sobre-mi', el: 'Agendar mi Valoración Inicial' },
       { y: 0.33, x: 0.2, n: 52, s: 'especialidades', el: 'Elegir: SOP' },
       { y: 0.33, x: 0.45, n: 38, s: 'especialidades', el: 'Elegir: Tiroides' },
-      { y: 0.33, x: 0.7, n: 33, s: 'especialidades', el: 'Elegir: Ciclo y Fertilidad' },
+      { y: 0.33, x: 0.7, n: 33, s: 'especialidades', el: 'Elegir: Ciclo y Endometriosis' },
       { y: 0.42, x: 0.35, n: 41, s: 'tarifas', el: 'Tarifa Virtual' },
       { y: 0.42, x: 0.65, n: 27, s: 'tarifas', el: 'Tarifa Presencial' },
       { y: 0.6, x: 0.3, n: 70, s: 'reservar', el: 'Selección de día' },

@@ -15,9 +15,59 @@ const bookingState = {
   selectedDay: _initialSlot.day,
   selectedDateLabel: VDT.formatFullDate(_initialSlot.year, _initialSlot.month, _initialSlot.day),
   selectedTime: _initialSlot.time,
+  holdToken: '',
+  holdExpiresAt: 0,
+  holdTimerInterval: null,
   folio: '',
   lastEmail: ''
 };
+
+window.openLegalModal = function(type) {
+  const id = type === 'politicas' ? 'modal-politicas' : 'modal-privacidad';
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'flex';
+};
+
+window.closeLegalModal = function(type) {
+  const id = type === 'politicas' ? 'modal-politicas' : 'modal-privacidad';
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
+};
+
+function stopHoldCountdown() {
+  if (bookingState.holdTimerInterval) {
+    clearInterval(bookingState.holdTimerInterval);
+    bookingState.holdTimerInterval = null;
+  }
+}
+
+function startHoldCountdown(expiresAt) {
+  stopHoldCountdown();
+  bookingState.holdExpiresAt = expiresAt;
+  const textEl = document.getElementById('hold-timer-text');
+  const tick = () => {
+    const remainingMs = expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      stopHoldCountdown();
+      VDT.releaseSlotHold(bookingState.holdToken);
+      bookingState.holdExpiresAt = 0;
+      alert('El tiempo de apartado temporal (15 min) expiró. Por favor selecciona nuevamente tu horario.');
+      goToStep1();
+      renderCalendarDays();
+      renderTimeSlots();
+      return;
+    }
+    const mins = Math.floor(remainingMs / 60000);
+    const secs = Math.floor((remainingMs % 60000) / 1000);
+    if (textEl) textEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+  tick();
+  bookingState.holdTimerInterval = setInterval(tick, 1000);
+}
+
+window.addEventListener('pagehide', () => {
+  if (bookingState.holdToken) VDT.releaseSlotHold(bookingState.holdToken);
+});
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const IS_HEATMAP_PREVIEW = new URLSearchParams(location.search).get('heatmap') === '1';
@@ -444,7 +494,8 @@ function renderTimeSlots() {
   const availDays = VDT.getAvailableDaysForMonth(y, m);
   const dayEnabled = availDays.includes(d) && !VDT.isPastDate(y, m, d);
   const taken = VDT.getBlockedForDate(y, m, d);
-  const bookable = VDT.getBookableHoursForDate(y, m, d);
+  const heldByOthers = VDT.getActiveHoldsForDate ? VDT.getActiveHoldsForDate(y, m, d, bookingState.holdToken) : [];
+  const bookable = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
 
   if (bookable.length > 0 && !bookable.includes(bookingState.selectedTime)) {
     bookingState.selectedTime = bookable[0];
@@ -453,13 +504,15 @@ function renderTimeSlots() {
   container.innerHTML = '';
   VDT.HOURS.forEach(hr => {
     const isTaken = taken.includes(hr);
-    const isTooSoon = !isTaken && VDT.isSlotTooSoon(y, m, d, hr);
-    const isDisabled = !dayEnabled || isTaken || isTooSoon;
+    const isHeld = !isTaken && heldByOthers.includes(hr);
+    const isTooSoon = !isTaken && !isHeld && VDT.isSlotTooSoon(y, m, d, hr);
+    const isDisabled = !dayEnabled || isTaken || isHeld || isTooSoon;
     const isSelected = bookingState.selectedTime === hr && !isDisabled;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'time-slot' + (isDisabled ? ' taken' : '') + (isSelected ? ' selected' : '');
     if (isTaken) btn.textContent = `${hr} (Ocupado)`;
+    else if (isHeld) btn.textContent = `${hr} (En proceso)`;
     else if (isTooSoon || !dayEnabled) btn.textContent = `${hr} (No disp.)`;
     else btn.textContent = `${VDT.slotLabel(hr)}${isSelected ? ' ✓' : ''}`;
     if (!isDisabled) {
@@ -541,6 +594,10 @@ function setActivePill(n) {
 }
 
 function goToStep1() {
+  stopHoldCountdown();
+  if (bookingState.holdToken) {
+    VDT.releaseSlotHold(bookingState.holdToken);
+  }
   document.getElementById('booking-main-view').style.display = 'grid';
   document.getElementById('step-1-panel').style.display = 'block';
   document.getElementById('step-2-panel').style.display = 'none';
@@ -549,13 +606,21 @@ function goToStep1() {
 }
 
 function goToStep2() {
-  const hrs = VDT.getBookableHoursForDate(bookingState.selectedYear, bookingState.selectedMonth, bookingState.selectedDay);
-  if (!hrs.includes(bookingState.selectedTime)) {
-    alert('Por favor selecciona un día y horario disponible (con al menos 2 horas de anticipación si es para hoy).');
+  const y = bookingState.selectedYear;
+  const m = bookingState.selectedMonth;
+  const d = bookingState.selectedDay;
+  bookingState.holdToken = bookingState.holdToken || VDT.newId('hold');
+  const holdRes = VDT.holdSlotForDate
+    ? VDT.holdSlotForDate(y, m, d, bookingState.selectedTime, bookingState.holdToken)
+    : { ok: true, expiresAt: Date.now() + 15 * 60000 };
+
+  if (!holdRes.ok) {
+    alert(holdRes.error || 'Por favor selecciona un día y horario disponible (con al menos 2 horas de anticipación si es para hoy).');
     renderCalendarDays();
     renderTimeSlots();
     return;
   }
+  startHoldCountdown(holdRes.expiresAt);
   document.getElementById('booking-main-view').style.display = 'grid';
   document.getElementById('step-1-panel').style.display = 'none';
   document.getElementById('step-2-panel').style.display = 'block';
@@ -571,38 +636,96 @@ function showStep3() {
 }
 
 /* --------------------------------------------------------------------------
-   9. PAGO (SIMULADO) → BLOQUEO DE AGENDA → CORREOS → CUESTIONARIO
-   En producción: api/crear-preferencia-mp.php + api/webhook-mercadopago.php
+   9. PAGO VÍA MERCADO PAGO CHECKOUT PRO + BLOQUEO TEMPORAL (15 MIN)
+   En producción (Hostinger): api/crear-preferencia-mp.php + webhook-mercadopago.php
    -------------------------------------------------------------------------- */
-function processPaymentAndBook(event) {
+async function processPaymentAndBook(event) {
   event.preventDefault();
+  const privacyOk = Boolean((document.getElementById('consent-privacy') || {}).checked);
+  const policiesOk = Boolean((document.getElementById('consent-policies') || {}).checked);
+  if (!privacyOk || !policiesOk) {
+    alert('Debes aceptar el Aviso de Privacidad (datos de salud) y las Políticas de Cancelación y Reprogramación para continuar.');
+    return;
+  }
+
   const submitBtn = document.getElementById('pay-submit-btn');
+  const origBtnHtml = submitBtn.innerHTML;
   submitBtn.disabled = true;
-  submitBtn.textContent = 'Validando pago y generando invitación de calendario...';
+  submitBtn.textContent = 'Conectando con Mercado Pago Checkout Pro...';
 
   const patientName = document.getElementById('patient-name').value.trim();
   const patientEmail = document.getElementById('patient-email').value.trim().toLowerCase();
   const patientPhone = document.getElementById('patient-phone').value.trim();
+  const patientNotes = (document.getElementById('patient-notes') || {}).value?.trim() || '';
+  const consentIso = new Date().toISOString();
 
-  setTimeout(() => {
-    const y = bookingState.selectedYear;
-    const m = bookingState.selectedMonth;
-    const d = bookingState.selectedDay;
-    // Revalidar que el horario siga disponible y cumpla anticipación mínima (evita doble reserva)
-    const bookable = VDT.getBookableHoursForDate(y, m, d);
-    if (!bookable.includes(bookingState.selectedTime)) {
-      alert('Este horario ya no está disponible. Por favor elige otro.');
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Pagar Reserva Ahora y Recibir Invitación →';
-      goToStep1();
-      renderCalendarDays();
-      renderTimeSlots();
-      return;
+  const y = bookingState.selectedYear;
+  const m = bookingState.selectedMonth;
+  const d = bookingState.selectedDay;
+
+  // Revalidar disponibilidad excluyendo el propio hold temporal
+  const bookable = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
+  if (!bookable.includes(bookingState.selectedTime)) {
+    alert('Este horario ya no está disponible. Por favor elige otro.');
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = origBtnHtml;
+    goToStep1();
+    renderCalendarDays();
+    renderTimeSlots();
+    return;
+  }
+
+  // En servidor con PHP + MySQL (Hostinger), genera preferencia oficial de Checkout Pro y redirige
+  if (location.hostname !== '' && !location.hostname.endsWith('github.io')) {
+    try {
+      const resp = await fetch('api/crear-preferencia-mp.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientName,
+          patientEmail,
+          patientPhone,
+          type: bookingState.type,
+          modality: bookingState.modality,
+          focus: bookingState.focus,
+          dateISO: VDT.dateKey(y, m, d),
+          timeSlot: bookingState.selectedTime,
+          notes: patientNotes,
+          holdToken: bookingState.holdToken,
+          consentPrivacyAcceptedAt: consentIso,
+          consentPoliciesAcceptedAt: consentIso
+        })
+      });
+      const ct = resp.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = await resp.json();
+        if (resp.ok && data && data.ok && data.init_point) {
+          stopHoldCountdown();
+          window.location.href = data.init_point;
+          return;
+        }
+        if (resp.status === 409) {
+          alert(data.error || 'Este horario acaba de ser apartado por otra paciente.');
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnHtml;
+          goToStep1();
+          renderCalendarDays();
+          renderTimeSlots();
+          return;
+        }
+      }
+    } catch (_) {
+      // Sin backend PHP en entorno estático; continúa con flujo local
     }
+  }
 
+  // Flujo estático de respaldo (GitHub Pages sin PHP/MySQL activo)
+  setTimeout(() => {
     bookingState.folio = 'VT-' + Math.floor(1000 + Math.random() * 9000);
     bookingState.lastEmail = patientEmail;
 
+    stopHoldCountdown();
+    if (bookingState.holdToken) VDT.releaseSlotHold(bookingState.holdToken);
     VDT.toggleBlockedSlotForDate(y, m, d, bookingState.selectedTime);
 
     const bookings = VDT.read(VDT.KEYS.bookings, []);
@@ -618,11 +741,13 @@ function processPaymentAndBook(event) {
       dateLabel: VDT.formatShortDate(y, m, d),
       time: bookingState.selectedTime,
       price: bookingState.price,
-      notes: (document.getElementById('patient-notes') || {}).value || '',
+      notes: patientNotes,
       status: 'pagado',
       completed: false,
       clinicalNotes: '',
-      createdAt: new Date().toISOString()
+      consentPrivacyAcceptedAt: consentIso,
+      consentPoliciesAcceptedAt: consentIso,
+      createdAt: consentIso
     });
     VDT.write(VDT.KEYS.bookings, bookings);
 
@@ -651,8 +776,8 @@ function processPaymentAndBook(event) {
     showStep3();
     launchGoldenCelebration();
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Pagar Reserva Ahora y Recibir Invitación →';
-  }, 850);
+    submitBtn.innerHTML = origBtnHtml;
+  }, 600);
 }
 
 function calendarDates() {
