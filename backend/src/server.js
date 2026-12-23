@@ -19,6 +19,7 @@ const {
   HOLD_MINUTES,
   MIN_ADVANCE_HOURS,
   TARIFAS,
+  TYPES,
   formatDateLabels,
   diffHoursFromNowMexicoCity,
   generateFolio,
@@ -209,7 +210,8 @@ app.post('/api/checkout/preferencia', async (req, res) => {
     const patientName = String(body.patientName || '').trim();
     const patientEmail = String(body.patientEmail || '').trim().toLowerCase();
     const patientPhone = String(body.patientPhone || '').trim();
-    const type = body.type === 'seguimiento' ? 'seguimiento' : 'primera';
+    const allowedTypes = ['primera', 'seguimiento', 'reset30', 'paquete3', 'paquete5'];
+    const type = allowedTypes.includes(body.type) ? body.type : 'primera';
     const modality = body.modality === 'presencial' ? 'presencial' : 'virtual';
     const focus = String(body.focus || 'Valoración General').trim();
     const dateISO = String(body.dateISO || '').trim();
@@ -276,7 +278,7 @@ app.post('/api/checkout/preferencia', async (req, res) => {
 
     const folio = await createUniqueFolio();
     const monto = TARIFAS[modality][type];
-    const servicio = `${type === 'primera' ? 'Primera Consulta' : 'Consulta de Seguimiento'} (${modality === 'presencial' ? 'Presencial' : 'Virtual'})`;
+    const servicio = `${TYPES[type]} (${modality === 'presencial' ? 'Presencial' : 'Virtual'})`;
     const expiraEn = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
 
     await query(

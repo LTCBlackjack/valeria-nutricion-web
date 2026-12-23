@@ -768,8 +768,8 @@ const VDT = {
 
   // Tarifas oficiales
   PRICES: {
-    virtual:    { primera: 650, seguimiento: 400 },
-    presencial: { primera: 750, seguimiento: 750 }
+    virtual:    { primera: 650, seguimiento: 400, reset30: 1790, paquete3: 1050, paquete5: 1650 },
+    presencial: { primera: 750, seguimiento: 750, reset30: 2190, paquete3: 1950, paquete5: 3100 }
   },
 
   MODALITIES: {
@@ -779,7 +779,10 @@ const VDT = {
 
   TYPES: {
     primera: 'Primera Consulta (Valoración Inicial)',
-    seguimiento: 'Consulta de Seguimiento'
+    seguimiento: 'Consulta de Seguimiento',
+    reset30: 'Programa RESET 30 (1ª consulta + 2 seguimientos)',
+    paquete3: 'Paquete de 3 Seguimientos',
+    paquete5: 'Paquete de 5 Seguimientos'
   },
 
   getPrice(modality, type) {

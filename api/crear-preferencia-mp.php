@@ -32,17 +32,26 @@ $folio           = 'VT-' . random_int(1000, 9999);
 $pacienteNombre  = trim($input['patientName'] ?? '');
 $pacienteEmail   = trim($input['patientEmail'] ?? '');
 $pacienteTel     = trim($input['patientPhone'] ?? '');
-$tipoConsulta    = ($input['type'] ?? 'primera') === 'seguimiento' ? 'seguimiento' : 'primera';
+$allowedTypes    = ['primera', 'seguimiento', 'reset30', 'paquete3', 'paquete5'];
+$rawType         = $input['type'] ?? 'primera';
+$tipoConsulta    = in_array($rawType, $allowedTypes, true) ? $rawType : 'primera';
 $modalidadKey    = ($input['modality'] ?? 'virtual') === 'presencial' ? 'presencial' : 'virtual';
 $enfoqueClinico  = trim($input['focus'] ?? 'Valoración General');
 
-// Tarifas oficiales: Virtual ($650 primera / $400 seguimiento), Presencial ($750 ambas)
+// Tarifas oficiales: Virtual y Presencial (consultas, RESET 30 y paquetes de seguimiento)
 $tarifas = [
-    'virtual'    => ['primera' => 650.00, 'seguimiento' => 400.00],
-    'presencial' => ['primera' => 750.00, 'seguimiento' => 750.00],
+    'virtual'    => ['primera' => 650.00, 'seguimiento' => 400.00, 'reset30' => 1790.00, 'paquete3' => 1050.00, 'paquete5' => 1650.00],
+    'presencial' => ['primera' => 750.00, 'seguimiento' => 750.00, 'reset30' => 2190.00, 'paquete3' => 1950.00, 'paquete5' => 3100.00],
+];
+$serviceNames = [
+    'primera'     => 'Primera Consulta (Valoración Inicial)',
+    'seguimiento' => 'Consulta de Seguimiento',
+    'reset30'     => 'Programa RESET 30 (1ª consulta + 2 seguimientos)',
+    'paquete3'    => 'Paquete de 3 Seguimientos',
+    'paquete5'    => 'Paquete de 5 Seguimientos',
 ];
 $monto           = $tarifas[$modalidadKey][$tipoConsulta];
-$servicio        = ($tipoConsulta === 'primera' ? 'Primera Consulta' : 'Consulta de Seguimiento') . ' (' . ucfirst($modalidadKey) . ')';
+$servicio        = $serviceNames[$tipoConsulta] . ' (' . ucfirst($modalidadKey) . ')';
 $modalidad       = $modalidadKey;
 $fechaCita       = trim($input['dateISO'] ?? date('Y-m-d'));
 $horaCita        = trim($input['timeSlot'] ?? '13:00');

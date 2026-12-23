@@ -5,13 +5,16 @@ const HOLD_MINUTES = 15;
 const MIN_ADVANCE_HOURS = 2;
 
 const TARIFAS = {
-  virtual: { primera: 650.0, seguimiento: 400.0 },
-  presencial: { primera: 750.0, seguimiento: 750.0 },
+  virtual: { primera: 650.0, seguimiento: 400.0, reset30: 1790.0, paquete3: 1050.0, paquete5: 1650.0 },
+  presencial: { primera: 750.0, seguimiento: 750.0, reset30: 2190.0, paquete3: 1950.0, paquete5: 3100.0 },
 };
 
 const TYPES = {
   primera: 'Primera Consulta (Valoración Inicial)',
   seguimiento: 'Consulta de Seguimiento',
+  reset30: 'Programa RESET 30 (1ª consulta + 2 seguimientos)',
+  paquete3: 'Paquete de 3 Seguimientos',
+  paquete5: 'Paquete de 5 Seguimientos',
 };
 
 const MODALITIES = {
@@ -115,7 +118,8 @@ function mapSpecialtyRow(row) {
 function mapBookingRow(row) {
   const dt = formatDateLabels(row.fecha_cita);
   const mod = row.modalidad === 'presencial' ? 'presencial' : 'virtual';
-  const type = row.tipo_consulta === 'seguimiento' ? 'seguimiento' : 'primera';
+  const allowedTypes = ['primera', 'seguimiento', 'reset30', 'paquete3', 'paquete5'];
+  const type = allowedTypes.includes(row.tipo_consulta) ? row.tipo_consulta : 'primera';
 
   let proposedReschedule = null;
   if (row.reprogramacion_estado === 'propuesta_pendiente' && row.fecha_propuesta && row.hora_propuesta) {

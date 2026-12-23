@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `reservas` (
   `paciente_nombre` VARCHAR(140) NOT NULL,
   `paciente_email` VARCHAR(140) NOT NULL,
   `paciente_telefono` VARCHAR(40) NOT NULL,
-  `tipo_consulta` ENUM('primera', 'seguimiento') NOT NULL DEFAULT 'primera',
+  `tipo_consulta` VARCHAR(30) NOT NULL DEFAULT 'primera',
   `modalidad` ENUM('virtual', 'presencial') NOT NULL DEFAULT 'virtual',
   `enfoque_clinico` VARCHAR(140) NULL,
   `servicio` VARCHAR(160) NOT NULL,

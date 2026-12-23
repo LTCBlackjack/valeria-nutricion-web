@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lic. Valeria de la Torre | Nutrición Hormonal Femenina · Reservas en Línea</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261222-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261223-2" />
   <style>
     * {
       box-sizing: border-box;
@@ -1152,19 +1152,30 @@
 
         <div style="background: rgba(254,250,250,0.98); color: var(--color-forest); border-radius: 18px; padding: 1.55rem; border: 1px solid rgba(222,176,116,0.55); box-shadow: 0 14px 30px rgba(0,0,0,0.16);">
           <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--color-gold); font-weight: 700; margin-bottom: 0.85rem; text-align: center;">Inversión del Programa</div>
-          <div style="display: flex; flex-direction: column; gap: 0.7rem; margin-bottom: 1.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.75rem 0.95rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
-              <span style="font-size: 0.86rem; font-weight: 600; color: var(--color-pine);">Modalidad Virtual</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.55rem; color: var(--color-forest); white-space: nowrap;">$1,790 <span style="font-family: var(--font-body); font-size: 0.72rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+          <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.9rem;">
+            <div style="padding: 0.85rem 0.95rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.28);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.6rem;">
+                <span style="font-size: 0.86rem; font-weight: 700; color: var(--color-pine);">Modalidad Virtual</span>
+                <strong style="font-family: var(--font-heading); font-size: 1.55rem; color: var(--color-forest); white-space: nowrap;">$1,790 <span style="font-family: var(--font-body); font-size: 0.72rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('virtual', 'reset30')" class="btn-gold" style="width: 100%; justify-content: center; padding: 0.62rem 1rem; font-size: 0.78rem;">
+                Comprar RESET 30 Virtual →
+              </button>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.75rem 0.95rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
-              <span style="font-size: 0.86rem; font-weight: 600; color: var(--color-pine);">Modalidad Presencial</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.55rem; color: var(--color-forest); white-space: nowrap;">$2,190 <span style="font-family: var(--font-body); font-size: 0.72rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+            <div style="padding: 0.85rem 0.95rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.28);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.6rem;">
+                <span style="font-size: 0.86rem; font-weight: 700; color: var(--color-pine);">Modalidad Presencial</span>
+                <strong style="font-family: var(--font-heading); font-size: 1.55rem; color: var(--color-forest); white-space: nowrap;">$2,190 <span style="font-family: var(--font-body); font-size: 0.72rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('presencial', 'reset30')" class="btn-outline" style="width: 100%; justify-content: center; padding: 0.6rem 1rem; font-size: 0.78rem;">
+                Comprar RESET 30 Presencial →
+              </button>
             </div>
           </div>
-          <a href="https://wa.me/525536493235?text=Hola%20Lic.%20Valeria%2C%20me%20interesa%20inscribirme%20al%20programa%20RESET%2030" target="_blank" rel="noopener" class="btn-gold" style="width: 100%; justify-content: center; padding: 0.75rem 1.2rem; font-size: 0.84rem; text-decoration: none;">
-            Quiero inscribirme a RESET 30 →
-          </a>
+          <div style="text-align: center; font-size: 0.74rem; color: var(--color-sage-dark);">
+            ¿Dudas antes de inscribirte?
+            <a href="https://wa.me/525536493235?text=Hola%20Lic.%20Valeria%2C%20tengo%20dudas%20sobre%20el%20programa%20RESET%2030" target="_blank" rel="noopener" style="color: var(--color-gold); font-weight: 700; text-decoration: underline;">Escribir por WhatsApp</a>
+          </div>
         </div>
       </div>
     </div>
@@ -1178,60 +1189,84 @@
       </p>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.4rem;">
-      <div class="spec-card tilt-card reveal-up delay-1" data-track="Paquete 3 Seguimientos">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.4rem;">
+      <!-- Categoría 1: Paquetes Virtuales -->
+      <div class="spec-card tilt-card reveal-up delay-1" data-track="Paquetes Virtuales">
         <div>
           <span class="pill-tag" style="margin-bottom: 0.8rem; display:inline-flex; align-items:center; gap:0.4rem;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-            <span>Opción de Continuidad · 3 Sesiones</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            <span>Modalidad Virtual · Google Meet</span>
           </span>
-          <h3 style="font-size: 1.55rem; margin: 0 0 0.45rem;">Paquete de 3 Seguimientos</h3>
-          <p style="font-size: 0.87rem; color: var(--color-sage-dark); margin-bottom: 1.1rem;">
-            3 sesiones de control para consolidar hábitos, revisar evolución y ajustar tu plan paso a paso desde Mi Portal.
+          <h3 style="font-size: 1.55rem; margin: 0 0 0.45rem;">Paquetes Virtuales</h3>
+          <p style="font-size: 0.87rem; color: var(--color-sage-dark); margin-bottom: 1.15rem;">
+            Sesiones de seguimiento en línea para consolidar hábitos, revisar evolución y ajustar tu plan desde donde estés.
           </p>
-          <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1.15rem;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0.6rem 0.85rem; background: #FAF6F0; border-radius: 10px; border: 1px solid rgba(167,114,55,0.18);">
-              <span style="font-size: 0.84rem; color: var(--color-pine); font-weight: 600;">Virtual (3 sesiones)</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.35rem; color: var(--color-forest);">$1,050 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+          <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+            <div style="padding: 0.9rem 1rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.55rem;">
+                <div>
+                  <div style="font-size: 0.92rem; color: var(--color-forest); font-weight: 700;">Paquete de 3 Seguimientos</div>
+                  <div style="font-size: 0.74rem; color: var(--color-sage-dark);">Virtuales · 3 sesiones</div>
+                </div>
+                <strong style="font-family: var(--font-heading); font-size: 1.45rem; color: var(--color-forest); white-space: nowrap;">$1,050 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('virtual', 'paquete3')" class="btn-gold" style="width: 100%; justify-content: center; padding: 0.56rem 1rem; font-size: 0.78rem;">
+                Comprar y Agendar →
+              </button>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0.6rem 0.85rem; background: #FAF6F0; border-radius: 10px; border: 1px solid rgba(167,114,55,0.18);">
-              <span style="font-size: 0.84rem; color: var(--color-pine); font-weight: 600;">Presencial (3 sesiones)</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.35rem; color: var(--color-forest);">$1,950 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+            <div style="padding: 0.9rem 1rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.55rem;">
+                <div>
+                  <div style="font-size: 0.92rem; color: var(--color-forest); font-weight: 700;">Paquete de 5 Seguimientos</div>
+                  <div style="font-size: 0.74rem; color: var(--color-sage-dark);">Virtuales · 5 sesiones</div>
+                </div>
+                <strong style="font-family: var(--font-heading); font-size: 1.45rem; color: var(--color-forest); white-space: nowrap;">$1,650 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('virtual', 'paquete5')" class="btn-outline" style="width: 100%; justify-content: center; padding: 0.56rem 1rem; font-size: 0.78rem;">
+                Comprar y Agendar →
+              </button>
             </div>
           </div>
-        </div>
-        <div style="padding-top: 0.9rem; border-top: 1px solid rgba(167,114,55,0.18);">
-          <a href="https://wa.me/525536493235?text=Hola%20Lic.%20Valeria%2C%20me%20interesa%20el%20Paquete%20de%203%20seguimientos" target="_blank" rel="noopener" class="btn-outline" style="width: 100%; justify-content: center; padding: 0.6rem 1.05rem; font-size: 0.8rem; text-decoration: none;">
-            Solicitar Paquete de 3 →
-          </a>
         </div>
       </div>
 
-      <div class="spec-card tilt-card reveal-up delay-2" data-track="Paquete 5 Seguimientos">
+      <!-- Categoría 2: Paquetes Presenciales -->
+      <div class="spec-card tilt-card reveal-up delay-2" data-track="Paquetes Presenciales">
         <div>
           <span class="pill-tag" style="margin-bottom: 0.8rem; display:inline-flex; align-items:center; gap:0.4rem;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            <span>Opción de Continuidad · 5 Sesiones</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Modalidad Presencial · Consultorio</span>
           </span>
-          <h3 style="font-size: 1.55rem; margin: 0 0 0.45rem;">Paquete de 5 Seguimientos</h3>
-          <p style="font-size: 0.87rem; color: var(--color-sage-dark); margin-bottom: 1.1rem;">
-            Acompañamiento extendido para SOP, salud tiroidea, ciclo menstrual, endometriosis, perimenopausia y menopausia con prioridad de agenda.
+          <h3 style="font-size: 1.55rem; margin: 0 0 0.45rem;">Paquetes Presenciales</h3>
+          <p style="font-size: 0.87rem; color: var(--color-sage-dark); margin-bottom: 1.15rem;">
+            Seguimiento presencial en consultorio para SOP, salud tiroidea, ciclo menstrual, endometriosis, perimenopausia y menopausia.
           </p>
-          <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1.15rem;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0.6rem 0.85rem; background: #FAF6F0; border-radius: 10px; border: 1px solid rgba(167,114,55,0.18);">
-              <span style="font-size: 0.84rem; color: var(--color-pine); font-weight: 600;">Virtual (5 sesiones)</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.35rem; color: var(--color-forest);">$1,650 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+          <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+            <div style="padding: 0.9rem 1rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.55rem;">
+                <div>
+                  <div style="font-size: 0.92rem; color: var(--color-forest); font-weight: 700;">Paquete de 3 Seguimientos</div>
+                  <div style="font-size: 0.74rem; color: var(--color-sage-dark);">Presenciales · 3 sesiones</div>
+                </div>
+                <strong style="font-family: var(--font-heading); font-size: 1.45rem; color: var(--color-forest); white-space: nowrap;">$1,950 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('presencial', 'paquete3')" class="btn-gold" style="width: 100%; justify-content: center; padding: 0.56rem 1rem; font-size: 0.78rem;">
+                Comprar y Agendar →
+              </button>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0.6rem 0.85rem; background: #FAF6F0; border-radius: 10px; border: 1px solid rgba(167,114,55,0.18);">
-              <span style="font-size: 0.84rem; color: var(--color-pine); font-weight: 600;">Presencial (5 sesiones)</span>
-              <strong style="font-family: var(--font-heading); font-size: 1.35rem; color: var(--color-forest);">$3,100 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+            <div style="padding: 0.9rem 1rem; background: #FAF6F0; border-radius: 12px; border: 1px solid rgba(167,114,55,0.22);">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.55rem;">
+                <div>
+                  <div style="font-size: 0.92rem; color: var(--color-forest); font-weight: 700;">Paquete de 5 Seguimientos</div>
+                  <div style="font-size: 0.74rem; color: var(--color-sage-dark);">Presenciales · 5 sesiones</div>
+                </div>
+                <strong style="font-family: var(--font-heading); font-size: 1.45rem; color: var(--color-forest); white-space: nowrap;">$3,100 <span style="font-family: var(--font-body); font-size: 0.7rem; color: var(--color-sage-dark); font-weight: 600;">MXN</span></strong>
+              </div>
+              <button type="button" onclick="selectPlanAndScroll('presencial', 'paquete5')" class="btn-outline" style="width: 100%; justify-content: center; padding: 0.56rem 1rem; font-size: 0.78rem;">
+                Comprar y Agendar →
+              </button>
             </div>
           </div>
-        </div>
-        <div style="padding-top: 0.9rem; border-top: 1px solid rgba(167,114,55,0.18);">
-          <a href="https://wa.me/525536493235?text=Hola%20Lic.%20Valeria%2C%20me%20interesa%20el%20Paquete%20de%205%20seguimientos" target="_blank" rel="noopener" class="btn-outline" style="width: 100%; justify-content: center; padding: 0.6rem 1.05rem; font-size: 0.8rem; text-decoration: none;">
-            Solicitar Paquete de 5 →
-          </a>
         </div>
       </div>
     </div>
@@ -1324,20 +1359,31 @@
                 style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.3rem;">
                 <div>
                   <label
-                    style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Tipo
-                    de Consulta</label>
-                  <select id="service-select" class="form-input" onchange="updateServiceSelection()">
-                    <option value="primera">Primera Consulta (Valoración)</option>
+                    style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Consulta
+                    o Programa</label>
+                  <select id="service-select" class="form-input" onchange="updateServiceSelection('service')">
+                    <optgroup label="Modalidad Virtual (Google Meet)">
+                      <option value="virtual:primera">Primera Consulta Virtual — $650 MXN</option>
+                      <option value="virtual:reset30">RESET 30 Virtual (Programa Principal) — $1,790 MXN</option>
+                      <option value="virtual:paquete3">Paquete 3 Seguimientos Virtuales — $1,050 MXN</option>
+                      <option value="virtual:paquete5">Paquete 5 Seguimientos Virtuales — $1,650 MXN</option>
+                    </optgroup>
+                    <optgroup label="Modalidad Presencial (Consultorio)">
+                      <option value="presencial:primera">Primera Consulta Presencial — $750 MXN</option>
+                      <option value="presencial:reset30">RESET 30 Presencial (Programa Principal) — $2,190 MXN</option>
+                      <option value="presencial:paquete3">Paquete 3 Seguimientos Presenciales — $1,950 MXN</option>
+                      <option value="presencial:paquete5">Paquete 5 Seguimientos Presenciales — $3,100 MXN</option>
+                    </optgroup>
                   </select>
                   <div style="font-size: 0.72rem; color: var(--color-sage-dark); margin-top: 0.3rem;">
-                    ¿Ya eres paciente? Agenda tu seguimiento desde <a href="paciente.html"
+                    ¿Seguimiento individual? Agéndalo desde <a href="paciente.html"
                       style="color: var(--color-gold); font-weight: 700;">Mi Portal</a>.
                   </div>
                 </div>
                 <div>
                   <label
                     style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Modalidad</label>
-                  <select id="modality-select" class="form-input" onchange="updateServiceSelection()">
+                  <select id="modality-select" class="form-input" onchange="updateServiceSelection('modality')">
                     <option value="virtual">Virtual (Google Meet)</option>
                     <option value="presencial">Presencial en Consultorio</option>
                   </select>
@@ -1848,9 +1894,9 @@
     </div>
   </div>
 
-  <script src="js/api-config.js?v=20261222-2"></script>
-  <script src="js/store.js?v=20261222-2"></script>
-  <script src="js/app.js?v=20261222-2"></script>
+  <script src="js/api-config.js?v=20261223-2"></script>
+  <script src="js/store.js?v=20261223-2"></script>
+  <script src="js/app.js?v=20261223-2"></script>
 </body>
 
 </html>

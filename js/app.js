@@ -221,13 +221,13 @@ async function checkMercadoPagoReturnUrl() {
           set('mail-patient-modality', b.modalityLabel);
           set('mail-nutri-patient', `${b.patientName} (${b.patientEmail})`);
           set('mail-nutri-phone', b.patientPhone);
-          set('mail-nutri-amount', `$${b.price}.00 MXN (${String(b.status || 'PAGADO').toUpperCase()} · ${b.folio})`);
+          set('mail-nutri-amount', `$${Number(b.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN (${String(b.status || 'PAGADO').toUpperCase()} · ${b.folio})`);
           const gcalBtn = document.getElementById('gcal-link-btn');
           if (gcalBtn) gcalBtn.href = buildGoogleCalendarUrl(b.patientName);
           const qBox = document.getElementById('questionnaire-cta-box');
           const qLink = document.getElementById('questionnaire-cta-link');
           if (qBox && qLink) {
-            qBox.style.display = b.type === 'primera' ? 'flex' : 'none';
+            qBox.style.display = (b.type === 'primera' || b.type === 'reset30') ? 'flex' : 'none';
             qLink.href = `paciente.html?email=${encodeURIComponent(b.patientEmail)}&folio=${encodeURIComponent(b.folio)}`;
           }
         }
@@ -585,9 +585,18 @@ function renderTimeSlots() {
 /* --------------------------------------------------------------------------
    7. TIPO DE CONSULTA, MODALIDAD Y TARIFAS
    -------------------------------------------------------------------------- */
-function updateServiceSelection() {
-  bookingState.type = 'primera';
-  bookingState.modality = document.getElementById('modality-select').value;
+function updateServiceSelection(source = 'service') {
+  const serviceSel = document.getElementById('service-select');
+  const modalitySel = document.getElementById('modality-select');
+  if (source === 'service' && serviceSel && serviceSel.value.includes(':')) {
+    const [mod, typ] = serviceSel.value.split(':');
+    bookingState.modality = mod === 'presencial' ? 'presencial' : 'virtual';
+    bookingState.type = typ || 'primera';
+    if (modalitySel) modalitySel.value = bookingState.modality;
+  } else if (modalitySel) {
+    bookingState.modality = modalitySel.value === 'presencial' ? 'presencial' : 'virtual';
+    if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
+  }
   const focusSel = document.getElementById('focus-select');
   if (focusSel) bookingState.focus = focusSel.value;
   updateSummary();
@@ -599,23 +608,26 @@ function selectServiceAndScroll(focus, type = 'primera') {
     return;
   }
   bookingState.focus = focus;
-  bookingState.type = 'primera';
+  bookingState.type = type || 'primera';
   const focusSel = document.getElementById('focus-select');
   if (focusSel) focusSel.value = focus;
-  document.getElementById('service-select').value = 'primera';
+  const serviceSel = document.getElementById('service-select');
+  if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
 
-function selectPlanAndScroll(modality, type) {
+function selectPlanAndScroll(modality, type = 'primera') {
   if (type === 'seguimiento') {
     location.href = 'paciente.html';
     return;
   }
-  bookingState.modality = modality;
-  bookingState.type = 'primera';
-  document.getElementById('modality-select').value = modality;
-  document.getElementById('service-select').value = 'primera';
+  bookingState.modality = modality === 'presencial' ? 'presencial' : 'virtual';
+  bookingState.type = type || 'primera';
+  const modalitySel = document.getElementById('modality-select');
+  if (modalitySel) modalitySel.value = bookingState.modality;
+  const serviceSel = document.getElementById('service-select');
+  if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
@@ -624,13 +636,29 @@ function updateSummary() {
   bookingState.price = VDT.getPrice(bookingState.modality, bookingState.type);
 
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-  set('sum-service', `${VDT.TYPES[bookingState.type]} · ${bookingState.focus}`);
+  set('sum-service', `${VDT.TYPES[bookingState.type] || bookingState.type} · ${bookingState.focus}`);
   set('sum-modality', VDT.MODALITIES[bookingState.modality]);
   set('sum-datetime', `${bookingState.selectedDateLabel} · ${VDT.slotLabel(bookingState.selectedTime)} hrs`);
-  set('sum-price', `$${bookingState.price} MXN`);
+  set('sum-price', `$${Number(bookingState.price).toLocaleString('es-MX')} MXN`);
 
   const qNote = document.getElementById('sum-questionnaire-note');
-  if (qNote) qNote.style.display = bookingState.type === 'primera' ? 'block' : 'none';
+  if (qNote) {
+    if (bookingState.type === 'reset30') {
+      qNote.style.display = 'block';
+      qNote.textContent = 'Incluye primera consulta, dos seguimientos, revisión de laboratorios, menú personalizado, recetario y ajustes durante los 30 días + acceso a tu portal.';
+    } else if (bookingState.type === 'paquete3') {
+      qNote.style.display = 'block';
+      qNote.textContent = 'Estás agendando la primera sesión de tu Paquete de 3 Seguimientos. Las siguientes 2 sesiones se coordinan desde Mi Portal.';
+    } else if (bookingState.type === 'paquete5') {
+      qNote.style.display = 'block';
+      qNote.textContent = 'Estás agendando la primera sesión de tu Paquete de 5 Seguimientos. Las siguientes 4 sesiones se coordinan desde Mi Portal.';
+    } else if (bookingState.type === 'primera') {
+      qNote.style.display = 'block';
+      qNote.textContent = 'Incluye acceso a tu portal y cuestionario previo para preparar tu valoración.';
+    } else {
+      qNote.style.display = 'none';
+    }
+  }
 
   const sumCard = document.getElementById('summary-card-box');
   if (sumCard) {
@@ -803,12 +831,12 @@ async function processPaymentAndBook(event) {
         set('mail-patient-modality', VDT.MODALITIES[bookingState.modality]);
         set('mail-nutri-patient', `${patientName} (${patientEmail})`);
         set('mail-nutri-phone', patientPhone);
-        set('mail-nutri-amount', `$${bookingState.price}.00 MXN (PAGADO · ${bookingState.folio})`);
+        set('mail-nutri-amount', `$${Number(bookingState.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN (PAGADO · ${bookingState.folio})`);
         document.getElementById('gcal-link-btn').href = buildGoogleCalendarUrl(patientName);
         const qBox = document.getElementById('questionnaire-cta-box');
         const qLink = document.getElementById('questionnaire-cta-link');
         if (qBox && qLink) {
-          qBox.style.display = bookingState.type === 'primera' ? 'flex' : 'none';
+          qBox.style.display = (bookingState.type === 'primera' || bookingState.type === 'reset30') ? 'flex' : 'none';
           qLink.href = `paciente.html?email=${encodeURIComponent(patientEmail)}&folio=${encodeURIComponent(bookingState.folio)}`;
         }
         await VDT_API.hydratePublicState();
@@ -918,15 +946,15 @@ async function processPaymentAndBook(event) {
     set('mail-patient-modality', VDT.MODALITIES[bookingState.modality]);
     set('mail-nutri-patient', `${patientName} (${patientEmail})`);
     set('mail-nutri-phone', patientPhone);
-    set('mail-nutri-amount', `$${bookingState.price}.00 MXN (PAGADO · ${bookingState.folio})`);
+    set('mail-nutri-amount', `$${Number(bookingState.price).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN (PAGADO · ${bookingState.folio})`);
 
     document.getElementById('gcal-link-btn').href = buildGoogleCalendarUrl(patientName);
 
-    // Acceso al portal + cuestionario (solo primera consulta)
+    // Acceso al portal + cuestionario (primera consulta o RESET 30)
     const qBox = document.getElementById('questionnaire-cta-box');
     const qLink = document.getElementById('questionnaire-cta-link');
     if (qBox && qLink) {
-      qBox.style.display = bookingState.type === 'primera' ? 'flex' : 'none';
+      qBox.style.display = (bookingState.type === 'primera' || bookingState.type === 'reset30') ? 'flex' : 'none';
       qLink.href = `paciente.html?email=${encodeURIComponent(patientEmail)}&folio=${encodeURIComponent(bookingState.folio)}`;
     }
 
