@@ -93,6 +93,157 @@
       }
     }
 
+    /* 6. Retrato editorial en arco botánico con halo, flotación y brillo dorado */
+    @keyframes portraitFloat {
+      0%, 100% {
+        transform: translateY(0);
+      }
+      50% {
+        transform: translateY(-6px);
+      }
+    }
+
+    @keyframes portraitAuraPulse {
+      0%, 100% {
+        transform: scale(0.95);
+        opacity: 0.48;
+      }
+      50% {
+        transform: scale(1.06);
+        opacity: 0.8;
+      }
+    }
+
+    @keyframes portraitSparkleSpin {
+      0% {
+        transform: rotate(0deg);
+      }
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    .valeria-portrait-stage {
+      position: relative;
+      width: 100%;
+      max-width: 315px;
+      margin: 0 auto 0.45rem;
+      padding: 12px 12px 26px;
+    }
+
+    .valeria-portrait-aura {
+      position: absolute;
+      inset: 6% 4% 12%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(222, 176, 116, 0.42) 0%, rgba(131, 145, 123, 0.16) 52%, transparent 74%);
+      filter: blur(18px);
+      z-index: 0;
+      pointer-events: none;
+      animation: portraitAuraPulse 5.5s ease-in-out infinite;
+    }
+
+    .valeria-portrait-offset {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      right: 4px;
+      bottom: 18px;
+      border-radius: 170px 170px 26px 26px;
+      border: 1.5px solid rgba(167, 114, 55, 0.48);
+      z-index: 1;
+      pointer-events: none;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.4s ease;
+    }
+
+    .valeria-portrait-stage:hover .valeria-portrait-offset {
+      transform: translate(4px, 4px);
+      border-color: rgba(167, 114, 55, 0.85);
+    }
+
+    .valeria-portrait-arch {
+      position: relative;
+      z-index: 2;
+      border-radius: 170px 170px 26px 26px;
+      overflow: hidden;
+      aspect-ratio: 4 / 4.3;
+      border: 3px solid #FEFAFA;
+      box-shadow: 0 22px 44px -16px rgba(37, 59, 46, 0.28), 0 0 0 1px rgba(167, 114, 55, 0.38);
+      background: #EFE6D8;
+      animation: portraitFloat 6.5s ease-in-out infinite;
+    }
+
+    .valeria-portrait-arch img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 18%;
+      display: block;
+      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
+    }
+
+    .valeria-portrait-stage:hover .valeria-portrait-arch img {
+      transform: scale(1.045);
+      filter: contrast(1.03) saturate(1.04);
+    }
+
+    .valeria-portrait-arch::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 25%, rgba(254, 246, 224, 0.34) 50%, transparent 75%);
+      transform: translateX(-125%) skewX(-16deg);
+      pointer-events: none;
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .valeria-portrait-stage:hover .valeria-portrait-arch::after {
+      transform: translateX(135%) skewX(-16deg);
+    }
+
+    .valeria-portrait-sparkle {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      z-index: 3;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(254, 250, 250, 0.94);
+      border: 1px solid rgba(167, 114, 55, 0.45);
+      box-shadow: 0 8px 18px -6px rgba(37, 59, 46, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--color-gold);
+      pointer-events: none;
+      animation: portraitSparkleSpin 18s linear infinite;
+    }
+
+    .valeria-portrait-badge {
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+      z-index: 4;
+      width: calc(100% - 28px);
+      max-width: 268px;
+      padding: 0.62rem 1rem;
+      background: rgba(254, 250, 250, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(167, 114, 55, 0.42);
+      border-radius: 999px;
+      box-shadow: 0 12px 26px -10px rgba(37, 59, 46, 0.24);
+      text-align: center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .valeria-portrait-aura,
+      .valeria-portrait-arch,
+      .valeria-portrait-sparkle {
+        animation: none !important;
+      }
+    }
+
     /* 6. Flotación suave de tarjetas e insignias */
     @keyframes floatGentle {
 
@@ -987,13 +1138,18 @@
         </div>
 
         <div style="display:flex; flex-direction:column; gap:1.1rem;">
-          <div style="position:relative; border-radius:22px; overflow:hidden; border:2px solid rgba(167,114,55,0.45); box-shadow:0 18px 36px -14px rgba(37,59,46,0.22); background:#EFE6D8;">
-            <img src="assets/img/valeria-retrato-profesional.jpg?v=20261223-1" alt="Lic. Valeria de la Torre — Nutrióloga" style="width:100%; height:380px; object-fit:cover; object-position:center 20%; display:block;" />
-            <div style="position:absolute; bottom:0; left:0; right:0; background:linear-gradient(180deg, transparent 0%, rgba(37,59,46,0.88) 100%); color:#FEFAFA; padding:1.4rem 1.2rem 0.95rem;">
-              <div>
-                <div style="font-family:var(--font-heading); font-size:1.35rem; font-weight:600; color:#EBBE7C; line-height:1.1;">Lic. Valeria de la Torre</div>
-                <div style="font-size:0.72rem; letter-spacing:0.12em; text-transform:uppercase; color:#E4ECE5;">Nutrición Hormonal Femenina</div>
-              </div>
+          <div class="valeria-portrait-stage reveal-up">
+            <div class="valeria-portrait-aura" aria-hidden="true"></div>
+            <div class="valeria-portrait-offset" aria-hidden="true"></div>
+            <div class="valeria-portrait-sparkle" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.2 6.8L21 11.5l-6.8 2.2L12 20.5l-2.2-6.8L3 11.5l6.8-2.2L12 2.5z"/></svg>
+            </div>
+            <div class="valeria-portrait-arch">
+              <img src="assets/img/valeria-retrato-profesional.jpg?v=20261223-1" alt="Lic. Valeria de la Torre — Nutrióloga" />
+            </div>
+            <div class="valeria-portrait-badge">
+              <div style="font-family:var(--font-heading); font-size:1.18rem; font-weight:700; color:var(--color-forest); line-height:1.1;">Lic. Valeria de la Torre</div>
+              <div style="font-size:0.66rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--color-gold); font-weight:700; margin-top:0.12rem;">Nutrición Aplicada · Céd. 13804649</div>
             </div>
           </div>
 
