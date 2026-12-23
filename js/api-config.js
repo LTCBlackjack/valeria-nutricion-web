@@ -23,7 +23,15 @@ window.VDT_API = {
         return saved.replace(/\/+$/, '');
       }
     } catch (_) {}
-    return String(window.VDT_API_BASE || '').trim().replace(/\/+$/, '');
+    const configured = String(window.VDT_API_BASE || '').trim().replace(/\/+$/, '');
+    if (configured) return configured;
+    // En entorno local seguro (localhost / 127.0.0.1), usar automáticamente el servidor local
+    try {
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        return location.origin.replace(/\/+$/, '');
+      }
+    } catch (_) {}
+    return '';
   },
 
   isEnabled() {
@@ -70,8 +78,24 @@ window.VDT_API = {
     if (schedule.blockedSlots && typeof schedule.blockedSlots === 'object') {
       VDT.write(VDT.KEYS.blocked, schedule.blockedSlots);
     }
-    if (schedule.holds && typeof schedule.holds === 'object') {
+    if (schedule.holds && Array.isArray(schedule.holds)) {
       VDT.write(VDT.KEYS.holds, schedule.holds);
+    } else if (schedule.holds && typeof schedule.holds === 'object') {
+      const flatHolds = [];
+      Object.entries(schedule.holds).forEach(([dateKey, items]) => {
+        if (!Array.isArray(items)) return;
+        items.forEach((h) => {
+          if (h && h.time && h.expiresAt) {
+            flatHolds.push({
+              dateKey,
+              time: h.time,
+              token: h.token || '',
+              expiresAt: Number(h.expiresAt),
+            });
+          }
+        });
+      });
+      VDT.write(VDT.KEYS.holds, flatHolds);
     }
   },
 

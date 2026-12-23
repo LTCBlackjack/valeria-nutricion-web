@@ -32,6 +32,8 @@ $folio           = 'VT-' . random_int(1000, 9999);
 $pacienteNombre  = trim($input['patientName'] ?? '');
 $pacienteEmail   = trim($input['patientEmail'] ?? '');
 $pacienteTel     = trim($input['patientPhone'] ?? '');
+$rawGender       = strtolower(trim($input['patientGender'] ?? 'femenino'));
+$pacienteGenero  = $rawGender === 'masculino' ? 'masculino' : 'femenino';
 $allowedTypes    = ['primera', 'seguimiento', 'reset30', 'paquete3', 'paquete5'];
 $rawType         = $input['type'] ?? 'primera';
 $tipoConsulta    = in_array($rawType, $allowedTypes, true) ? $rawType : 'primera';
@@ -148,11 +150,11 @@ try {
     // 3. Guardar la pre-reserva como "pendiente" en MySQL (el horario queda apartado 15 min en horarios_bloqueo_temporal hasta que Mercado Pago confirme)
     $stmtInsert = $pdo->prepare('
         INSERT INTO reservas
-        (folio, paciente_nombre, paciente_email, paciente_telefono, tipo_consulta, modalidad, enfoque_clinico, servicio, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id, consentimiento_privacidad_en, consentimiento_politicas_en)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pendiente", ?, ?, ?)
+        (folio, paciente_nombre, paciente_email, paciente_telefono, paciente_genero, tipo_consulta, modalidad, enfoque_clinico, servicio, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id, consentimiento_privacidad_en, consentimiento_politicas_en)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "pendiente", ?, ?, ?)
     ');
     $stmtInsert->execute([
-        $folio, $pacienteNombre, $pacienteEmail, $pacienteTel,
+        $folio, $pacienteNombre, $pacienteEmail, $pacienteTel, $pacienteGenero,
         $tipoConsulta, $modalidad, $enfoqueClinico, $servicio,
         $fechaCita, $horaCita, $monto, $notas, $preferenceId,
         $consentPrivacidad, $consentPoliticas

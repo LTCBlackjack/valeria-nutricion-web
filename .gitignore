@@ -13,3 +13,12 @@ Thumbs.db
 # Dependencias locales
 node_modules/
 vendor/
+
+# Base de datos local de pruebas y caché Python
+*.db
+*.sqlite
+*.sqlite3
+local-dev/
+iniciar-entorno-local.bat
+__pycache__/
+*.pyc

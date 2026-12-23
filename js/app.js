@@ -15,6 +15,8 @@ const bookingState = {
   selectedDay: _initialSlot.day,
   selectedDateLabel: VDT.formatFullDate(_initialSlot.year, _initialSlot.month, _initialSlot.day),
   selectedTime: _initialSlot.time,
+  hasValidSlot: true,
+  redirectingToPayment: false,
   holdToken: '',
   holdExpiresAt: 0,
   holdTimerInterval: null,
@@ -66,6 +68,7 @@ function startHoldCountdown(expiresAt) {
 }
 
 window.addEventListener('pagehide', () => {
+  if (bookingState.redirectingToPayment) return;
   if (bookingState.holdToken) {
     VDT.releaseSlotHold(bookingState.holdToken);
     if (window.VDT_API && VDT_API.isEnabled()) {
@@ -91,7 +94,10 @@ function getBlocked() {
 /* --------------------------------------------------------------------------
    1. INICIALIZACIÓN
    -------------------------------------------------------------------------- */
+let _lastPublicSyncTs = 0;
+
 async function initApp() {
+  renderServiceOptions();
   renderSpecialtiesSection();
   renderCalendarDays();
   renderTimeSlots();
@@ -101,9 +107,20 @@ async function initApp() {
   initGoldDustCanvas();
   if (!IS_HEATMAP_PREVIEW) initAnalyticsTracking();
 
-  // Si el backend de Render está configurado, hidratar estado real desde PostgreSQL
+  // Si el backend está configurado, hidratar estado real desde la BD
   if (window.VDT_API && VDT_API.isEnabled()) {
     await VDT_API.hydratePublicState();
+    _lastPublicSyncTs = Date.now();
+    const curValid = bookingState.selectedDay !== null &&
+      VDT.getBookableHoursForDate(bookingState.selectedYear, bookingState.selectedMonth, bookingState.selectedDay, bookingState.holdToken).length > 0;
+    if (!curValid) {
+      const nextSlot = VDT.getFirstBookableDate();
+      bookingState.selectedYear = nextSlot.year;
+      bookingState.selectedMonth = nextSlot.month;
+      bookingState.selectedDay = nextSlot.day;
+      bookingState.selectedTime = nextSlot.time;
+      bookingState.selectedDateLabel = VDT.formatFullDate(nextSlot.year, nextSlot.month, nextSlot.day);
+    }
     renderSpecialtiesSection();
     renderCalendarDays();
     renderTimeSlots();
@@ -112,11 +129,17 @@ async function initApp() {
   }
   await checkMercadoPagoReturnUrl();
 
-  // Sincronización en tiempo real cuando la nutrióloga edita/oculta especialidades u horarios en otra pestaña o regresa con el navegador
-  const syncLiveChanges = () => {
+  // Sincronización en tiempo real al volver a la pestaña o cuando cambia localStorage en otra pestaña
+  const syncLiveChanges = async () => {
+    const now = Date.now();
+    if (window.VDT_API && VDT_API.isEnabled() && (now - _lastPublicSyncTs) >= 2000) {
+      _lastPublicSyncTs = now;
+      await VDT_API.hydratePublicState();
+    }
     renderSpecialtiesSection();
     renderCalendarDays();
     renderTimeSlots();
+    updateSummary();
     init3DTiltCards();
   };
   window.addEventListener('storage', syncLiveChanges);
@@ -186,8 +209,16 @@ function renderSpecialtiesSection() {
   }
 
   if (focusSel) {
+    const prevFocus = bookingState.focus || focusSel.value || 'Valoración General';
     const opts = ['Valoración General', ...list.filter(sp => sp.type !== 'seguimiento').map(sp => sp.title)];
     focusSel.innerHTML = opts.map(o => `<option value="${o.replace(/"/g, '&quot;')}">${o}</option>`).join('');
+    if (opts.includes(prevFocus)) {
+      focusSel.value = prevFocus;
+      bookingState.focus = prevFocus;
+    } else {
+      focusSel.value = opts[0];
+      bookingState.focus = opts[0];
+    }
   }
 }
 
@@ -200,7 +231,9 @@ async function checkMercadoPagoReturnUrl() {
 
     if (bookingState.folio && window.VDT_API && VDT_API.isEnabled()) {
       try {
-        const res = await VDT_API.request(`/api/checkout/status/${encodeURIComponent(bookingState.folio)}`);
+        const payId = params.get('payment_id') || params.get('collection_id') || '';
+        const statusQs = payId ? `?payment_id=${encodeURIComponent(payId)}` : '';
+        const res = await VDT_API.request(`/api/checkout/status/${encodeURIComponent(bookingState.folio)}${statusQs}`);
         if (res && res.ok && res.booking) {
           const b = res.booking;
           bookingState.type = b.type;
@@ -371,6 +404,8 @@ function initGoldDustCanvas() {
    -------------------------------------------------------------------------- */
 function init3DTiltCards() {
   document.querySelectorAll('.tilt-card').forEach(card => {
+    if (card.dataset.tiltBound === '1') return;
+    card.dataset.tiltBound = '1';
     card.addEventListener('mousemove', (e) => {
       const rect = card.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
@@ -442,19 +477,24 @@ function changePublicMonth(delta) {
   const t = VDT.getTodayParts();
   const total = VDT.daysInMonth(y, m);
   const startDay = (y === t.year && m === t.month) ? t.day : 1;
-  let firstAvail = startDay;
-  let firstTime = '13:00';
+  let found = false;
   for (let d = startDay; d <= total; d++) {
-    const hrs = VDT.getBookableHoursForDate(y, m, d);
+    const hrs = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
     if (hrs.length > 0) {
-      firstAvail = d;
-      firstTime = hrs[0];
+      bookingState.selectedDay = d;
+      bookingState.selectedTime = hrs[0];
+      bookingState.selectedDateLabel = VDT.formatFullDate(y, m, d);
+      bookingState.hasValidSlot = true;
+      found = true;
       break;
     }
   }
-  bookingState.selectedDay = firstAvail;
-  bookingState.selectedTime = firstTime;
-  bookingState.selectedDateLabel = VDT.formatFullDate(y, m, bookingState.selectedDay);
+  if (!found) {
+    bookingState.selectedDay = null;
+    bookingState.selectedTime = '';
+    bookingState.selectedDateLabel = 'Sin horarios disponibles en este mes';
+    bookingState.hasValidSlot = false;
+  }
   renderCalendarDays();
   renderTimeSlots();
   updateSummary();
@@ -486,18 +526,34 @@ function renderCalendarDays() {
     prevBtn.style.cursor = disablePrev ? 'not-allowed' : 'pointer';
   }
 
-  // Si el día seleccionado ya no tiene horas disponibles, saltar al primer día disponible >= hoy
-  const curBookable = VDT.getBookableHoursForDate(y, m, bookingState.selectedDay);
+  // Verificar si el día seleccionado sigue teniendo horas disponibles; si no, buscar otro en este mes
+  const curBookable = bookingState.selectedDay !== null
+    ? VDT.getBookableHoursForDate(y, m, bookingState.selectedDay, bookingState.holdToken)
+    : [];
   if (curBookable.length === 0) {
     const startDay = (y === t.year && m === t.month) ? t.day : 1;
+    let found = false;
     for (let d = startDay; d <= totalDays; d++) {
-      if (VDT.getBookableHoursForDate(y, m, d).length > 0) {
+      const hrs = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
+      if (hrs.length > 0) {
         bookingState.selectedDay = d;
+        bookingState.selectedTime = hrs[0];
+        bookingState.selectedDateLabel = VDT.formatFullDate(y, m, d);
+        bookingState.hasValidSlot = true;
+        found = true;
         break;
       }
     }
+    if (!found) {
+      bookingState.selectedDay = null;
+      bookingState.selectedTime = '';
+      bookingState.selectedDateLabel = 'Sin horarios disponibles en este mes';
+      bookingState.hasValidSlot = false;
+    }
+  } else {
+    bookingState.selectedDateLabel = VDT.formatFullDate(y, m, bookingState.selectedDay);
+    bookingState.hasValidSlot = true;
   }
-  bookingState.selectedDateLabel = VDT.formatFullDate(y, m, bookingState.selectedDay);
 
   grid.innerHTML = '';
   ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'].forEach(h => {
@@ -517,9 +573,10 @@ function renderCalendarDays() {
     const btn = document.createElement('button');
     btn.type = 'button';
     const isToday = (y === t.year && m === t.month && d === t.day);
-    const bookableHours = VDT.getBookableHoursForDate(y, m, d);
+    const bookableHours = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
     const isAvail = bookableHours.length > 0;
-    btn.className = 'cal-day' + (!isAvail ? ' disabled' : '') + (bookingState.selectedDay === d && isAvail ? ' selected' : '');
+    const isSel = bookingState.selectedDay === d && isAvail;
+    btn.className = 'cal-day' + (!isAvail ? ' disabled' : '') + (isSel ? ' selected' : '');
     btn.textContent = d;
     if (isToday) {
       btn.title = isAvail ? 'Hoy (mín. 2 horas de anticipación)' : 'Hoy (sin horarios disponibles)';
@@ -529,6 +586,7 @@ function renderCalendarDays() {
       btn.onclick = () => {
         bookingState.selectedDay = d;
         bookingState.selectedDateLabel = VDT.formatFullDate(y, m, d);
+        bookingState.hasValidSlot = true;
         renderCalendarDays();
         renderTimeSlots();
         updateSummary();
@@ -541,10 +599,26 @@ function renderCalendarDays() {
 function renderTimeSlots() {
   const container = document.getElementById('time-slots-container');
   const labelEl = document.getElementById('selected-date-label');
+  const nextBtn = document.getElementById('btn-go-step-2');
   if (!container) return;
   const y = bookingState.selectedYear;
   const m = bookingState.selectedMonth;
   const d = bookingState.selectedDay;
+
+  if (d === null) {
+    bookingState.hasValidSlot = false;
+    bookingState.selectedTime = '';
+    if (labelEl) labelEl.textContent = 'sin fechas disponibles en este mes';
+    if (nextBtn) nextBtn.disabled = true;
+    container.innerHTML = `
+      <div style="grid-column: 1 / -1; background: #FFF8EB; border: 1px solid #DEB074; color: #8C5820; border-radius: 12px; padding: 0.95rem 1.1rem; font-size: 0.84rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem;">
+        <span>No hay horarios disponibles en <strong>${VDT.MONTH_NAMES[m]} ${y}</strong>.</span>
+        <button type="button" class="btn-outline" style="padding: 0.45rem 0.9rem; font-size: 0.78rem;" onclick="changePublicMonth(1)">Ver siguiente mes →</button>
+      </div>
+    `;
+    return;
+  }
+
   if (labelEl) labelEl.textContent = bookingState.selectedDateLabel.replace(`, ${y}`, '');
 
   const availDays = VDT.getAvailableDaysForMonth(y, m);
@@ -553,8 +627,16 @@ function renderTimeSlots() {
   const heldByOthers = VDT.getActiveHoldsForDate ? VDT.getActiveHoldsForDate(y, m, d, bookingState.holdToken) : [];
   const bookable = VDT.getBookableHoursForDate(y, m, d, bookingState.holdToken);
 
-  if (bookable.length > 0 && !bookable.includes(bookingState.selectedTime)) {
-    bookingState.selectedTime = bookable[0];
+  if (bookable.length === 0) {
+    bookingState.hasValidSlot = false;
+    bookingState.selectedTime = '';
+    if (nextBtn) nextBtn.disabled = true;
+  } else {
+    if (!bookable.includes(bookingState.selectedTime)) {
+      bookingState.selectedTime = bookable[0];
+    }
+    bookingState.hasValidSlot = true;
+    if (nextBtn) nextBtn.disabled = false;
   }
 
   container.innerHTML = '';
@@ -574,6 +656,7 @@ function renderTimeSlots() {
     if (!isDisabled) {
       btn.onclick = () => {
         bookingState.selectedTime = hr;
+        bookingState.hasValidSlot = true;
         renderTimeSlots();
         updateSummary();
       };
@@ -585,6 +668,41 @@ function renderTimeSlots() {
 /* --------------------------------------------------------------------------
    7. TIPO DE CONSULTA, MODALIDAD Y TARIFAS
    -------------------------------------------------------------------------- */
+const SERVICE_CATALOG = [
+  { type: 'primera', label: 'Primera Consulta' },
+  { type: 'reset30', label: 'RESET 30 (Programa Principal)' },
+  { type: 'paquete3', label: 'Paquete 3 Seguimientos' },
+  { type: 'paquete5', label: 'Paquete 5 Seguimientos' }
+];
+
+function renderServiceOptions() {
+  const mod = bookingState.modality === 'presencial' ? 'presencial' : 'virtual';
+  const modInput = document.getElementById('modality-select');
+  if (modInput) modInput.value = mod;
+  const vBtn = document.getElementById('modality-btn-virtual');
+  const pBtn = document.getElementById('modality-btn-presencial');
+  if (vBtn) vBtn.classList.toggle('active', mod === 'virtual');
+  if (pBtn) pBtn.classList.toggle('active', mod === 'presencial');
+
+  const serviceSel = document.getElementById('service-select');
+  if (serviceSel) {
+    const validType = SERVICE_CATALOG.some(s => s.type === bookingState.type) ? bookingState.type : 'primera';
+    bookingState.type = validType;
+    serviceSel.innerHTML = SERVICE_CATALOG.map(item => {
+      const price = VDT.getPrice(mod, item.type);
+      const val = `${mod}:${item.type}`;
+      return `<option value="${val}">${item.label} — $${Number(price).toLocaleString('es-MX')} MXN</option>`;
+    }).join('');
+    serviceSel.value = `${mod}:${validType}`;
+  }
+}
+
+function setBookingModality(mod) {
+  bookingState.modality = mod === 'presencial' ? 'presencial' : 'virtual';
+  renderServiceOptions();
+  updateSummary();
+}
+
 function updateServiceSelection(source = 'service') {
   const serviceSel = document.getElementById('service-select');
   const modalitySel = document.getElementById('modality-select');
@@ -593,9 +711,9 @@ function updateServiceSelection(source = 'service') {
     bookingState.modality = mod === 'presencial' ? 'presencial' : 'virtual';
     bookingState.type = typ || 'primera';
     if (modalitySel) modalitySel.value = bookingState.modality;
-  } else if (modalitySel) {
+  } else if (source === 'modality' && modalitySel) {
     bookingState.modality = modalitySel.value === 'presencial' ? 'presencial' : 'virtual';
-    if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
+    renderServiceOptions();
   }
   const focusSel = document.getElementById('focus-select');
   if (focusSel) bookingState.focus = focusSel.value;
@@ -611,8 +729,7 @@ function selectServiceAndScroll(focus, type = 'primera') {
   bookingState.type = type || 'primera';
   const focusSel = document.getElementById('focus-select');
   if (focusSel) focusSel.value = focus;
-  const serviceSel = document.getElementById('service-select');
-  if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
+  renderServiceOptions();
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
@@ -624,10 +741,7 @@ function selectPlanAndScroll(modality, type = 'primera') {
   }
   bookingState.modality = modality === 'presencial' ? 'presencial' : 'virtual';
   bookingState.type = type || 'primera';
-  const modalitySel = document.getElementById('modality-select');
-  if (modalitySel) modalitySel.value = bookingState.modality;
-  const serviceSel = document.getElementById('service-select');
-  if (serviceSel) serviceSel.value = `${bookingState.modality}:${bookingState.type}`;
+  renderServiceOptions();
   updateSummary();
   document.getElementById('reservar').scrollIntoView({ behavior: 'smooth' });
 }
@@ -638,7 +752,12 @@ function updateSummary() {
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   set('sum-service', `${VDT.TYPES[bookingState.type] || bookingState.type} · ${bookingState.focus}`);
   set('sum-modality', VDT.MODALITIES[bookingState.modality]);
-  set('sum-datetime', `${bookingState.selectedDateLabel} · ${VDT.slotLabel(bookingState.selectedTime)} hrs`);
+  set(
+    'sum-datetime',
+    bookingState.hasValidSlot && bookingState.selectedDay !== null && bookingState.selectedTime
+      ? `${bookingState.selectedDateLabel} · ${VDT.slotLabel(bookingState.selectedTime)} hrs`
+      : 'Sin horario disponible en este mes'
+  );
   set('sum-price', `$${Number(bookingState.price).toLocaleString('es-MX')} MXN`);
 
   const qNote = document.getElementById('sum-questionnaire-note');
@@ -678,6 +797,7 @@ function setActivePill(n) {
 }
 
 function goToStep1() {
+  bookingState.redirectingToPayment = false;
   stopHoldCountdown();
   if (bookingState.holdToken) {
     VDT.releaseSlotHold(bookingState.holdToken);
@@ -696,6 +816,9 @@ function goToStep1() {
 }
 
 async function goToStep2() {
+  if (!bookingState.hasValidSlot || bookingState.selectedDay === null || !bookingState.selectedTime) {
+    return;
+  }
   const y = bookingState.selectedYear;
   const m = bookingState.selectedMonth;
   const d = bookingState.selectedDay;
@@ -772,8 +895,16 @@ async function processPaymentAndBook(event) {
   const patientName = document.getElementById('patient-name').value.trim();
   const patientEmail = document.getElementById('patient-email').value.trim().toLowerCase();
   const patientPhone = document.getElementById('patient-phone').value.trim();
+  const patientGender = ((document.getElementById('patient-gender') || {}).value || '').trim().toLowerCase();
   const patientNotes = (document.getElementById('patient-notes') || {}).value?.trim() || '';
   const consentIso = new Date().toISOString();
+
+  if (patientGender !== 'femenino' && patientGender !== 'masculino') {
+    alert('Por favor selecciona tu género (Femenino o Masculino) para adaptar correctamente tu cuestionario clínico.');
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = origBtnHtml;
+    return;
+  }
 
   const y = bookingState.selectedYear;
   const m = bookingState.selectedMonth;
@@ -800,6 +931,7 @@ async function processPaymentAndBook(event) {
           patientName,
           patientEmail,
           patientPhone,
+          patientGender,
           type: bookingState.type,
           modality: bookingState.modality,
           focus: bookingState.focus,
@@ -812,6 +944,7 @@ async function processPaymentAndBook(event) {
         }
       });
       if (data && data.ok && data.init_point) {
+        bookingState.redirectingToPayment = true;
         stopHoldCountdown();
         window.location.href = data.init_point;
         return;
@@ -870,6 +1003,7 @@ async function processPaymentAndBook(event) {
           patientName,
           patientEmail,
           patientPhone,
+          patientGender,
           type: bookingState.type,
           modality: bookingState.modality,
           focus: bookingState.focus,
@@ -885,6 +1019,7 @@ async function processPaymentAndBook(event) {
       if (ct.includes('application/json')) {
         const data = await resp.json();
         if (resp.ok && data && data.ok && data.init_point) {
+          bookingState.redirectingToPayment = true;
           stopHoldCountdown();
           window.location.href = data.init_point;
           return;
@@ -917,6 +1052,7 @@ async function processPaymentAndBook(event) {
     bookings.push({
       folio: bookingState.folio,
       patientName, patientEmail, patientPhone,
+      patientGender,
       type: bookingState.type, typeLabel: VDT.TYPES[bookingState.type],
       modality: bookingState.modality, modalityLabel: VDT.MODALITIES[bookingState.modality],
       focus: bookingState.focus,

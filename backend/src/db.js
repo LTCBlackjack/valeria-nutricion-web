@@ -104,6 +104,11 @@ async function initDb() {
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   await pool.query(schemaSql);
 
+  // Migración idempotente para bases existentes
+  await pool.query(
+    "ALTER TABLE reservas ADD COLUMN IF NOT EXISTS paciente_genero TEXT NOT NULL DEFAULT 'femenino'"
+  );
+
   // Sembrar horario semanal base (0=Dom..6=Sáb; activos: Martes 2, Jueves 4, Viernes 5)
   const weeklyRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM horario_semanal_base');
   if (weeklyRes.rows[0].cnt === 0) {

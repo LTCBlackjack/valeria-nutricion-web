@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS reservas (
   paciente_nombre TEXT NOT NULL,
   paciente_email TEXT NOT NULL,
   paciente_telefono TEXT NOT NULL,
+  paciente_genero TEXT NOT NULL DEFAULT 'femenino',
   tipo_consulta TEXT NOT NULL DEFAULT 'primera',
   modalidad TEXT NOT NULL DEFAULT 'virtual',
   enfoque_clinico TEXT,

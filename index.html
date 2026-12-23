@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lic. Valeria de la Torre | Nutrición Hormonal Femenina · Reservas en Línea</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261223-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261223-6" />
   <style>
     * {
       box-sizing: border-box;
@@ -761,6 +761,56 @@
       display: grid;
       grid-template-columns: 1.25fr 0.75fr;
       gap: 2rem;
+    }
+
+    .booking-grid > * {
+      min-width: 0;
+    }
+
+    .modality-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+      margin-top: 0.35rem;
+    }
+
+    .modality-btn {
+      padding: 0.72rem 0.9rem;
+      border-radius: 12px;
+      border: 1.5px solid rgba(131, 145, 123, 0.38);
+      background: #FFFFFF;
+      color: var(--color-forest);
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: all 0.2s ease;
+    }
+
+    .modality-btn:hover {
+      border-color: var(--color-gold);
+      background: #FAF6F0;
+    }
+
+    .modality-btn.active {
+      background: var(--color-forest);
+      color: #EBBE7C;
+      border-color: var(--color-forest);
+      box-shadow: 0 6px 16px -6px rgba(37, 59, 46, 0.42);
+    }
+
+    .modality-btn svg {
+      flex-shrink: 0;
+    }
+
+    #btn-go-step-2:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      transform: none !important;
     }
 
     /* Animación de entrada de paneles de reserva */
@@ -1520,25 +1570,33 @@
             <div id="step-1-panel" class="panel-animate">
               <h3 style="font-size: 1.6rem; margin: 0 0 1rem;">1. Configura tu Consulta y Elige Horario</h3>
 
+              <div style="margin-bottom: 1rem;">
+                <label
+                  style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Modalidad de Atención</label>
+                <input type="hidden" id="modality-select" value="virtual" />
+                <div class="modality-toggle" role="group" aria-label="Selecciona modalidad de atención">
+                  <button type="button" id="modality-btn-virtual" class="modality-btn active" onclick="setBookingModality('virtual')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                    <span>Virtual · Google Meet</span>
+                  </button>
+                  <button type="button" id="modality-btn-presencial" class="modality-btn" onclick="setBookingModality('presencial')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span>Presencial · Consultorio</span>
+                  </button>
+                </div>
+              </div>
+
               <div
-                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.3rem;">
+                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-bottom: 1.3rem;">
                 <div>
-                  <label
+                  <label for="service-select"
                     style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Consulta
                     o Programa</label>
                   <select id="service-select" class="form-input" onchange="updateServiceSelection('service')">
-                    <optgroup label="Modalidad Virtual (Google Meet)">
-                      <option value="virtual:primera">Primera Consulta Virtual — $650 MXN</option>
-                      <option value="virtual:reset30">RESET 30 Virtual (Programa Principal) — $1,790 MXN</option>
-                      <option value="virtual:paquete3">Paquete 3 Seguimientos Virtuales — $1,050 MXN</option>
-                      <option value="virtual:paquete5">Paquete 5 Seguimientos Virtuales — $1,650 MXN</option>
-                    </optgroup>
-                    <optgroup label="Modalidad Presencial (Consultorio)">
-                      <option value="presencial:primera">Primera Consulta Presencial — $750 MXN</option>
-                      <option value="presencial:reset30">RESET 30 Presencial (Programa Principal) — $2,190 MXN</option>
-                      <option value="presencial:paquete3">Paquete 3 Seguimientos Presenciales — $1,950 MXN</option>
-                      <option value="presencial:paquete5">Paquete 5 Seguimientos Presenciales — $3,100 MXN</option>
-                    </optgroup>
+                    <option value="virtual:primera">Primera Consulta — $650 MXN</option>
+                    <option value="virtual:reset30">RESET 30 (Programa Principal) — $1,790 MXN</option>
+                    <option value="virtual:paquete3">Paquete 3 Seguimientos — $1,050 MXN</option>
+                    <option value="virtual:paquete5">Paquete 5 Seguimientos — $1,650 MXN</option>
                   </select>
                   <div style="font-size: 0.72rem; color: var(--color-sage-dark); margin-top: 0.3rem;">
                     ¿Seguimiento individual? Agéndalo desde <a href="paciente.html"
@@ -1546,17 +1604,9 @@
                   </div>
                 </div>
                 <div>
-                  <label
-                    style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Modalidad</label>
-                  <select id="modality-select" class="form-input" onchange="updateServiceSelection('modality')">
-                    <option value="virtual">Virtual (Google Meet)</option>
-                    <option value="presencial">Presencial en Consultorio</option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Enfoque</label>
-                  <select id="focus-select" class="form-input" onchange="updateServiceSelection()">
+                  <label for="focus-select"
+                    style="font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">Enfoque Clínico</label>
+                  <select id="focus-select" class="form-input" onchange="updateServiceSelection('focus')">
                     <option value="Valoración General">Valoración General</option>
                     <option value="SOP y Resistencia a la Insulina">SOP y Resistencia a la Insulina</option>
                     <option value="Salud Tiroidea y Energía">Salud Tiroidea y Energía</option>
@@ -1600,7 +1650,7 @@
                 <div class="time-slots-grid" id="time-slots-container"></div>
               </div>
 
-              <button onclick="goToStep2()" class="btn-primary" style="width: 100%; font-size: 0.95rem;">
+              <button type="button" id="btn-go-step-2" onclick="goToStep2()" class="btn-primary" style="width: 100%; font-size: 0.95rem;">
                 Continuar al Pago para Reservar este Horario →
               </button>
             </div>
@@ -1637,11 +1687,23 @@
                   </div>
                 </div>
 
-                <div style="margin-bottom: 1rem;">
-                  <label style="font-size: 0.78rem; font-weight: 600;">Correo Electrónico del Paciente (Recibirá
-                    Confirmación e Invitación de Calendario) *</label>
-                  <input type="email" id="patient-email" class="form-input" placeholder="tucorreo@email.com" required />
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem; align-items: end;">
+                  <div>
+                    <label for="patient-email" style="font-size: 0.78rem; font-weight: 600;">Correo Electrónico del Paciente (Confirmación e Invitación) *</label>
+                    <input type="email" id="patient-email" class="form-input" placeholder="tucorreo@email.com" required />
+                  </div>
+                  <div>
+                    <label for="patient-gender" style="font-size: 0.78rem; font-weight: 600;">Género / Sexo biológico *</label>
+                    <select id="patient-gender" class="form-input" required>
+                      <option value="">Selecciona una opción...</option>
+                      <option value="femenino">Femenino (Mujer)</option>
+                      <option value="masculino">Masculino (Hombre)</option>
+                    </select>
+                  </div>
                 </div>
+                <p style="font-size: 0.75rem; color: var(--color-sage-dark); margin: -0.55rem 0 1rem; line-height: 1.4;">
+                  Usamos este dato únicamente para adaptar automáticamente tu cuestionario clínico inicial (omitiendo preguntas hormonales/ginecológicas que no apliquen).
+                </p>
 
                 <div style="margin-bottom: 1.2rem;">
                   <label style="font-size: 0.78rem; font-weight: 600;">Motivo principal de consulta (Opcional)</label>
@@ -2059,9 +2121,9 @@
     </div>
   </div>
 
-  <script src="js/api-config.js?v=20261223-2"></script>
-  <script src="js/store.js?v=20261223-2"></script>
-  <script src="js/app.js?v=20261223-2"></script>
+  <script src="js/api-config.js?v=20261223-6"></script>
+  <script src="js/store.js?v=20261223-6"></script>
+  <script src="js/app.js?v=20261223-6"></script>
 </body>
 
 </html>

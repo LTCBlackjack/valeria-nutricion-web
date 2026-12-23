@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Mi Portal | Lic. Valeria de la Torre · Nutrición Hormonal Femenina</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261223-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261223-6" />
   <style>
     * { box-sizing: border-box; }
     body { background: radial-gradient(circle at 80% 10%, rgba(239,219,198,0.55) 0%, #FEFAFA 60%); min-height: 100vh; }
@@ -163,8 +163,8 @@
     </section>
   </main>
 
-  <script src="js/api-config.js?v=20261223-2"></script>
-  <script src="js/store.js?v=20261223-2"></script>
+  <script src="js/api-config.js?v=20261223-6"></script>
+  <script src="js/store.js?v=20261223-6"></script>
   <script>
     let session = null;
     const PATIENT_LOCK_KEY = 'vdt_patient_login_guard';
@@ -389,7 +389,7 @@
       renderSurveySection(bookings);
       renderFollowUpSection(bookings);
 
-      const hasFirst = bookings.some(b => b.type === 'primera');
+      const hasFirst = bookings.some(b => b.type === 'primera' || b.type === 'reset30');
       const responses = VDT.read(VDT.KEYS.responses, []);
       const done = responses.find(r => r.patientEmail.toLowerCase() === session.email);
 
@@ -953,6 +953,7 @@
               patientName: session.name,
               patientEmail: session.email,
               patientPhone: last.patientPhone || '',
+              patientGender: last.patientGender || 'femenino',
               type: 'seguimiento',
               modality: followUpCalState.modality,
               focus: last.focus || 'Seguimiento de Plan',
@@ -1037,7 +1038,7 @@
       document.getElementById('q-container').innerHTML = q.questions.map((qq, i) => {
         const req = (qq.required || qq.dependsOn) ? '<span class="q-req"> *</span>' : '';
         const sectionBanner = qq.section ? `
-          <div class="q-section-hdr">
+          <div class="q-section-hdr" data-female-section="${qq.femaleOnly ? '1' : ''}">
             <h3>${esc(qq.section)}</h3>
             ${qq.sectionIntro ? `<p>${esc(qq.sectionIntro)}</p>` : ''}
           </div>
@@ -1064,8 +1065,9 @@
           case 'single':
             field = (qq.options || []).map(o => {
               const isOther = o.toLowerCase() === 'otro';
+              const isFemOpt = Array.isArray(qq.femaleOnlyOptions) && qq.femaleOnlyOptions.includes(o);
               return `
-                <label class="opt">
+                <label class="opt" ${isFemOpt ? 'data-female-opt="1"' : ''}>
                   <input type="radio" name="${qq.id}" value="${esc(o)}" data-is-other="${isOther ? '1' : ''}" />
                   <span>${esc(o)}</span>
                 </label>
@@ -1076,8 +1078,9 @@
           case 'multiple':
             field = (qq.options || []).map(o => {
               const isOther = o.toLowerCase() === 'otro';
+              const isFemOpt = Array.isArray(qq.femaleOnlyOptions) && qq.femaleOnlyOptions.includes(o);
               return `
-                <label class="opt">
+                <label class="opt" ${isFemOpt ? 'data-female-opt="1"' : ''}>
                   <input type="checkbox" name="${qq.id}" value="${esc(o)}" data-is-other="${isOther ? '1' : ''}" />
                   <span>${esc(o)}</span>
                 </label>
@@ -1136,7 +1139,7 @@
         }
         return `
           ${sectionBanner}
-          <div class="q-block ${qq.dependsOn ? 'q-conditional q-locked' : ''}" data-qid="${qq.id}">
+          <div class="q-block ${(qq.dependsOn || qq.femaleOnly) ? 'q-conditional' : ''} ${qq.dependsOn ? 'q-locked' : ''}" data-qid="${qq.id}" data-female-only="${qq.femaleOnly ? '1' : ''}">
             ${condBanner}
             <span class="q-label"><span class="q-num" data-qnum="${qq.id}">${i + 1}</span>. ${esc(qq.label)}${req}</span>
             ${noteHtml}
@@ -1144,6 +1147,18 @@
           </div>
         `;
       }).join('');
+
+      // Auto-sincronizar género capturado durante el pago (checkout)
+      const paidBookings = findPaidBookings(session.email);
+      const primaryBooking = paidBookings.find(b => b.folio === session.folio) || paidBookings.find(b => b.patientGender) || paidBookings[0];
+      if (primaryBooking && (primaryBooking.patientGender === 'masculino' || primaryBooking.patientGender === 'femenino')) {
+        const expectedSexo = primaryBooking.patientGender === 'masculino' ? 'Hombre (Masculino)' : 'Mujer (Femenino)';
+        const sexoRadio = document.querySelector(`#q-form input[name="q_sexo"][value="${expectedSexo}"]`);
+        if (sexoRadio) {
+          sexoRadio.checked = true;
+        }
+      }
+
       updateProgress();
     }
 
@@ -1184,12 +1199,35 @@
       const q = VDT.getQuestionnaire();
       const form = document.getElementById('q-form');
       const raw = collectRawAnswers(q, form);
+      const isMale = raw.q_sexo === 'Hombre (Masculino)';
       let visibleNumber = 0;
 
-      // Mostrar/ocultar campo "Otro" y mostrar únicamente las preguntas condicionales cuya respuesta previa sea afirmativa
+      // Ocultar encabezado de Sección 4 (Salud hormonal y ginecológica) cuando el paciente es hombre
+      form.querySelectorAll('.q-section-hdr[data-female-section="1"]').forEach(hdr => {
+        hdr.style.display = isMale ? 'none' : '';
+      });
+
+      // Mostrar/ocultar campo "Otro", opciones exclusivas femeninas y preguntas condicionales
       q.questions.forEach(qq => {
         const block = form.querySelector(`.q-block[data-qid="${qq.id}"]`);
         if (!block) return;
+
+        // Ocultar opciones de ciclo menstrual / ginecología cuando el paciente es hombre
+        if (Array.isArray(qq.femaleOnlyOptions) && qq.femaleOnlyOptions.length > 0) {
+          block.querySelectorAll('label.opt[data-female-opt="1"]').forEach(lbl => {
+            lbl.style.display = isMale ? 'none' : '';
+            const inp = lbl.querySelector('input');
+            if (inp) {
+              if (isMale) inp.checked = false;
+              inp.disabled = isMale;
+            }
+          });
+          if (isMale && Array.isArray(raw[qq.id])) {
+            raw[qq.id] = raw[qq.id].filter(v => !qq.femaleOnlyOptions.includes(v));
+          } else if (isMale && qq.femaleOnlyOptions.includes(raw[qq.id])) {
+            raw[qq.id] = '';
+          }
+        }
 
         // Manejo de "Otro"
         const otherWrap = block.querySelector(`[data-other-wrap="${qq.id}"]`);
@@ -1200,16 +1238,19 @@
 
         const enabled = VDT.isQuestionEnabled(qq, raw);
 
-        if (qq.dependsOn) {
+        if (qq.dependsOn || qq.femaleOnly) {
           block.classList.toggle('q-locked', !enabled);
           block.classList.toggle('q-unlocked', enabled);
+          if (qq.femaleOnly) {
+            block.style.display = enabled ? '' : 'none';
+          }
 
           block.querySelectorAll('input, textarea, select').forEach(inp => {
             inp.disabled = !enabled;
           });
 
           if (!enabled) {
-            // Si la paciente respondió "No" (o aún no aplica), no se guarda ni se cuenta para el cuestionario ni para el expediente
+            // Si no aplica (por "No" o por sexo biológico "Hombre"), no se guarda ni se cuenta en el expediente
             delete raw[qq.id];
           }
         }
@@ -1284,11 +1325,13 @@
         return;
       }
       const responses = VDT.read(VDT.KEYS.responses, []);
+      const resolvedGender = answers.q_sexo === 'Hombre (Masculino)' ? 'masculino' : 'femenino';
       responses.push({
         id: VDT.newId('r'),
         folio: session.folio,
         patientEmail: session.email,
         patientName: session.name,
+        patientGender: resolvedGender,
         questionnaireVersion: q.updatedAt,
         healthDataConsentAt: consentIso,
         submittedAt: consentIso,

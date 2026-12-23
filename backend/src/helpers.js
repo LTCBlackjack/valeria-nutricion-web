@@ -151,6 +151,7 @@ function mapBookingRow(row) {
     patientName: row.paciente_nombre,
     patientEmail: String(row.paciente_email || '').toLowerCase(),
     patientPhone: row.paciente_telefono || '',
+    patientGender: row.paciente_genero === 'masculino' ? 'masculino' : 'femenino',
     type,
     typeLabel: TYPES[type],
     modality: mod,

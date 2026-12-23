@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Panel Privado | Lic. Valeria de la Torre · Acceso Clínico</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/isotipo-simbolo-dorado.svg" />
-  <link rel="stylesheet" href="css/theme.css?v=20261223-2" />
+  <link rel="stylesheet" href="css/theme.css?v=20261223-6" />
   <style>
     * { box-sizing: border-box; }
     body {
@@ -268,6 +268,52 @@
     .status-pending { background: #FFF4E0; color: #8C5820; border: 1px solid #DEB074; }
     .status-mod-virtual { background: #EEF3FA; color: #284B7A; border: 1px solid #B7CBE8; }
     .status-mod-presencial { background: #F7EFE4; color: #7C4F1E; border: 1px solid #DEB074; }
+    .status-gender-f { background: #FBF1F4; color: #8A3F5B; border: 1px solid #E5BAC8; }
+    .status-gender-m { background: #EDF3F6; color: #2B5468; border: 1px solid #ADC7D4; }
+    .gender-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1.05rem;
+      padding: 0.4rem;
+      background: #FAF6F0;
+      border-radius: 12px;
+      border: 1px solid rgba(167, 114, 55, 0.22);
+    }
+    .gender-pill-btn {
+      flex: 1;
+      min-width: 145px;
+      padding: 0.55rem 0.75rem;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--color-forest);
+      font-family: var(--font-body);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      transition: all 0.18s ease;
+    }
+    .gender-pill-btn:hover { background: #FFFFFF; border-color: rgba(167, 114, 55, 0.25); }
+    .gender-pill-btn.active { background: #253B2E; color: #EBBE7C; box-shadow: 0 4px 12px rgba(37,59,46,0.18); }
+    .gender-pill-btn.active-f { background: #8A3F5B; color: #FEFAFA; box-shadow: 0 4px 12px rgba(138,63,91,0.22); }
+    .gender-pill-btn.active-m { background: #2B5468; color: #FEFAFA; box-shadow: 0 4px 12px rgba(43,84,104,0.22); }
+    .gender-count-badge {
+      padding: 0.12rem 0.48rem;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      background: rgba(37, 59, 46, 0.1);
+      color: inherit;
+    }
+    .gender-pill-btn.active .gender-count-badge,
+    .gender-pill-btn.active-f .gender-count-badge,
+    .gender-pill-btn.active-m .gender-count-badge {
+      background: rgba(255, 255, 255, 0.22);
+    }
 
     /* Schedule Blocker */
     .admin-cal-toolbar {
@@ -1161,8 +1207,8 @@
   </footer>
 
   <!-- ================= LÓGICA DEL PANEL DE LA NUTRIÓLOGA ================= -->
-  <script src="js/api-config.js?v=20261223-2"></script>
-  <script src="js/store.js?v=20261223-2"></script>
+  <script src="js/api-config.js?v=20261223-6"></script>
+  <script src="js/store.js?v=20261223-6"></script>
   <script>
     function getAdminAuthObj() {
       try { return JSON.parse(sessionStorage.getItem(VDT.KEYS.adminAuth) || 'null'); } catch (_) { return null; }
@@ -1244,8 +1290,23 @@
     /* ----------------------------------------------------------------------
        KPIs Superiores
        ---------------------------------------------------------------------- */
+    function getPaidBookings() {
+      return VDT.read(VDT.KEYS.bookings, []).filter(b => b.status === 'pagado');
+    }
+
+    function shortTypeLabel(type) {
+      const map = {
+        primera: '1ª Consulta',
+        seguimiento: 'Seguimiento',
+        reset30: 'RESET 30',
+        paquete3: 'Paquete 3 Seg.',
+        paquete5: 'Paquete 5 Seg.'
+      };
+      return map[type] || '1ª Consulta';
+    }
+
     function renderKPIs() {
-      const bookings = VDT.read(VDT.KEYS.bookings, []);
+      const bookings = getPaidBookings();
       const responses = VDT.read(VDT.KEYS.responses, []);
       const analytics = VDT.read(VDT.KEYS.analytics, { clicks: [], sections: {} });
 
@@ -1253,7 +1314,7 @@
       const virtualCount = bookings.filter(b => b.modality === 'virtual').length;
       const presencialCount = bookings.filter(b => b.modality === 'presencial').length;
 
-      const firstTimeBookings = bookings.filter(b => b.type === 'primera');
+      const firstTimeBookings = bookings.filter(b => b.type === 'primera' || b.type === 'reset30');
       const answeredFolios = new Set(responses.map(r => r.folio));
       const answeredCount = firstTimeBookings.filter(b => answeredFolios.has(b.folio)).length;
 
@@ -1278,23 +1339,26 @@
        PESTAÑA 1: Tabla de Reservas + Control de Horarios (13:00 a 21:00)
        ---------------------------------------------------------------------- */
     function renderReservations() {
-      const bookings = VDT.read(VDT.KEYS.bookings, []);
+      const bookings = getPaidBookings();
       const responses = VDT.read(VDT.KEYS.responses, []);
       const tbody = document.getElementById('reservations-tbody');
 
       if (bookings.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem;">No hay reservas registradas.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem;">No hay reservas pagadas registradas.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = bookings.map(b => {
         const resp = responses.find(r => r.folio === b.folio || r.patientEmail.toLowerCase() === b.patientEmail.toLowerCase());
-        let qBadge = '<span style="font-size:0.75rem; color:var(--color-sage-dark);">No aplica (Seguimiento)</span>';
+        const isPackage = b.type === 'paquete3' || b.type === 'paquete5';
+        let qBadge = isPackage
+          ? '<span style="font-size:0.75rem; color:var(--color-sage-dark);">No aplica (Paquete)</span>'
+          : '<span style="font-size:0.75rem; color:var(--color-sage-dark);">No aplica (Seguimiento)</span>';
         const modClass = b.modality === 'presencial' ? 'status-mod-presencial' : 'status-mod-virtual';
         const modText = b.modality === 'presencial' ? 'Presencial' : 'Virtual';
-        const typeText = b.type === 'seguimiento' ? 'Seguimiento' : '1ª Consulta';
+        const typeText = shortTypeLabel(b.type);
 
-        if (b.type === 'primera') {
+        if (b.type === 'primera' || b.type === 'reset30') {
           qBadge = resp
             ? `<button type="button" class="btn-mini" onclick="openPatientModal('${b.patientEmail}')">✓ Ver Cuestionario</button>`
             : `<span class="status-pill status-pending">Pendiente</span>`;
@@ -1315,11 +1379,19 @@
           ? `<div style="margin-top:0.28rem;"><span class="status-pill status-paid">✓ Consulta Terminada</span></div>`
           : `<div style="margin-top:0.28rem;"><span class="status-pill status-pending">Pendiente de Cierre</span></div>`;
 
+        const gVal = resolvePatientGender(resp, bookings, b);
+        const genderBadge = gVal === 'masculino'
+          ? `<span class="status-pill status-gender-m" style="font-size:0.62rem; padding:0.12rem 0.48rem;">Hombre</span>`
+          : `<span class="status-pill status-gender-f" style="font-size:0.62rem; padding:0.12rem 0.48rem;">Mujer</span>`;
+
         return `
           <tr class="res-row-card">
-            <td data-label="Folio"><strong style="color:var(--color-bronze); font-family:monospace; font-size:0.92rem;">${b.folio}</strong></td>
+            <td data-label="Folio" style="white-space:nowrap;"><strong style="color:var(--color-bronze); font-family:monospace; font-size:0.92rem; white-space:nowrap;">${b.folio}</strong></td>
             <td data-label="Paciente">
-              <div style="font-weight:700; color:var(--color-forest);">${b.patientName}</div>
+              <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                <span style="font-weight:700; color:var(--color-forest);">${b.patientName}</span>
+                ${genderBadge}
+              </div>
               <div style="font-size:0.74rem; color:var(--color-sage-dark); word-break:break-word;">${b.patientEmail} · ${b.patientPhone}</div>
             </td>
             <td data-label="Consulta">
@@ -1346,9 +1418,9 @@
                 </button>
               </div>
             </td>
-            <td data-label="Tarifa">
+            <td data-label="Tarifa" style="white-space:nowrap;">
               <div style="font-weight:700; color:var(--color-forest);">$${Number(b.price).toLocaleString('es-MX')} MXN</div>
-              <span class="status-pill status-paid">✓ Pagado</span>
+              <span class="status-pill status-paid" style="white-space:nowrap;">✓ Pagado</span>
             </td>
             <td data-label="Cuestionario">${qBadge}</td>
           </tr>
@@ -1415,7 +1487,7 @@
       const availDays = VDT.getAvailableDaysForMonth(y, m);
       const totalDays = VDT.daysInMonth(y, m);
       const startDow  = VDT.firstWeekday(y, m);
-      const bookings  = VDT.read(VDT.KEYS.bookings, []);
+      const bookings  = getPaidBookings();
 
       const mTitle = document.getElementById('admin-cal-month-title');
       if (mTitle) mTitle.textContent = `${VDT.MONTH_NAMES[m]} ${y}`;
@@ -1502,7 +1574,7 @@
     };
 
     window.triggerDayEmergency = function(dayNum) {
-      const bookings = VDT.read(VDT.KEYS.bookings, []).filter(b =>
+      const bookings = getPaidBookings().filter(b =>
         Number(b.year) === currentAdminYear &&
         Number(b.month) === currentAdminMonth &&
         Number(b.day) === Number(dayNum)
@@ -1563,7 +1635,7 @@
        PESTAÑA 2: Métricas por Cliente (Expediente Individual)
        ---------------------------------------------------------------------- */
     function renderClientsMetrics() {
-      const bookings = VDT.read(VDT.KEYS.bookings, []);
+      const bookings = getPaidBookings();
       const responses = VDT.read(VDT.KEYS.responses, []);
       const qTerm = (document.getElementById('client-search')?.value || '').toLowerCase().trim();
 
@@ -1689,7 +1761,7 @@
               <li style="padding-bottom:0.5rem; border-bottom:1px dashed rgba(167,114,55,0.22);">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
                   <span>
-                    <strong>${b.folio}</strong> — ${b.type === 'primera' ? '1ª Consulta' : 'Seguimiento'} (${b.modality === 'presencial' ? 'Presencial' : 'Virtual'}) · <strong>${b.dateLabel}, ${VDT.slotLabel(b.time)}</strong> · $${b.price} MXN
+                    <strong>${b.folio}</strong> — ${shortTypeLabel(b.type)} (${b.modality === 'presencial' ? 'Presencial' : 'Virtual'}) · <strong>${b.dateLabel}, ${VDT.slotLabel(b.time)}</strong> · $${Number(b.price).toLocaleString('es-MX')} MXN
                     <span class="status-pill ${b.completed ? 'status-paid' : 'status-pending'}" style="margin-left:0.3rem; font-size:0.64rem;">${b.completed ? 'Terminada' : 'Pendiente'}</span>
                   </span>
                   <span style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
@@ -1831,7 +1903,7 @@
       body.innerHTML = `
         <div style="background:#FAF6F0; border:1px solid rgba(167,114,55,0.28); border-radius:12px; padding:0.85rem 1rem; font-size:0.82rem; margin-bottom:1rem;">
           <div><strong>Paciente:</strong> ${escHtml(b.patientName)} (${escHtml(b.patientEmail)})</div>
-          <div><strong>Cita:</strong> ${b.type === 'primera' ? '1ª Consulta' : 'Seguimiento'} · ${b.dateLabel} (${VDT.slotLabel(b.time)} hrs)</div>
+          <div><strong>Cita:</strong> ${shortTypeLabel(b.type)} · ${b.dateLabel} (${VDT.slotLabel(b.time)} hrs)</div>
         </div>
         <form id="complete-consult-form">
           <label for="complete-clinical-notes" style="display:block; font-size:0.76rem; font-weight:700; text-transform:uppercase; color:var(--color-pine); margin-bottom:0.35rem;">
@@ -2263,18 +2335,49 @@
     };
 
     /* ----------------------------------------------------------------------
-       PESTAÑA 3: Estado General del Cuestionario (Grafos + Matriz + Excel)
+       PESTAÑA 3: Estado General del Cuestionario (Grafos por Género + Matriz + Excel)
        ---------------------------------------------------------------------- */
     const CHART_COLORS = ['#253B2E', '#A77237', '#3D5540', '#DEB074', '#83917B', '#6A4A23'];
+    const WOMEN_COLORS = ['#8A3F5B', '#A77237', '#B86B86', '#DEB074', '#6E3249', '#83917B'];
+    const MEN_COLORS   = ['#2B5468', '#3D5540', '#4A7B93', '#A77237', '#1E3C4B', '#83917B'];
 
-    function buildDonutSVG(entries, total, centerBig, centerSmall) {
+    let currentGenderFilter = 'todos';
+
+    function resolvePatientGender(resp, allBookings, directBooking) {
+      const qSexo = resp && resp.answers ? String(resp.answers.q_sexo || '') : '';
+      if (qSexo.includes('Hombre') || qSexo.toLowerCase().includes('masculino')) return 'masculino';
+      if (qSexo.includes('Mujer') || qSexo.toLowerCase().includes('femenino')) return 'femenino';
+      if (resp && (resp.patientGender === 'masculino' || resp.patientGender === 'femenino')) {
+        return resp.patientGender;
+      }
+      if (directBooking && (directBooking.patientGender === 'masculino' || directBooking.patientGender === 'femenino')) {
+        return directBooking.patientGender;
+      }
+      const list = Array.isArray(allBookings) ? allBookings : [];
+      if (resp) {
+        const match = list.find(b => b.folio === resp.folio) ||
+                      list.find(b => String(b.patientEmail || '').toLowerCase() === String(resp.patientEmail || '').toLowerCase());
+        if (match && (match.patientGender === 'masculino' || match.patientGender === 'femenino')) {
+          return match.patientGender;
+        }
+      }
+      return 'femenino';
+    }
+
+    window.setGenderStatsFilter = function(gender) {
+      currentGenderFilter = (gender === 'femenino' || gender === 'masculino') ? gender : 'todos';
+      renderQuestionnaireStats();
+    };
+
+    function buildDonutSVG(entries, total, centerBig, centerSmall, palette) {
+      const colors = palette || CHART_COLORS;
       const r = 46;
       const c = 2 * Math.PI * r;
       let offset = 0;
       const segments = entries.map(([label, val], idx) => {
         const frac = total > 0 ? val / total : 0;
         const len = frac * c;
-        const color = CHART_COLORS[idx % CHART_COLORS.length];
+        const color = colors[idx % colors.length];
         const seg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 60 60)"/>`;
         offset += len;
         return seg;
@@ -2282,14 +2385,14 @@
 
       const legend = entries.map(([label, val], idx) => {
         const pct = total > 0 ? Math.round((val / total) * 100) : 0;
-        const color = CHART_COLORS[idx % CHART_COLORS.length];
+        const color = colors[idx % colors.length];
         return `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; font-size:0.78rem; padding:0.2rem 0;">
             <span style="display:inline-flex; align-items:center; gap:0.4rem;">
-              <span style="width:10px; height:10px; border-radius:50%; background:${color}; display:inline-block;"></span>
-              <span>${label}</span>
+              <span style="width:10px; height:10px; border-radius:50%; background:${color}; display:inline-block; flex-shrink:0;"></span>
+              <span>${escHtml(label)}</span>
             </span>
-            <strong>${val} (${pct}%)</strong>
+            <strong style="white-space:nowrap;">${val} (${pct}%)</strong>
           </div>
         `;
       }).join('');
@@ -2307,125 +2410,320 @@
       `;
     }
 
+    function buildBarListHTML(countsObj, total, fillStyle, emptyText) {
+      const entries = Object.entries(countsObj).sort((a, b) => b[1] - a[1]);
+      if (!entries.length) {
+        return `<p style="font-size:0.82rem; color:var(--color-sage-dark); margin:0.2rem 0 0;">${emptyText || 'Sin respuestas registradas en este grupo.'}</p>`;
+      }
+      return entries.map(([label, count]) => {
+        const pct = Math.round((count / Math.max(1, total)) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-label"><span>${escHtml(label)}</span><span>${count} pac. (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%; ${fillStyle || ''}"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function escHtml(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function renderQuestionnaireStats() {
-      const bookings = VDT.read(VDT.KEYS.bookings, []);
-      const responses = VDT.read(VDT.KEYS.responses, []);
-      const qConfig = VDT.getQuestionnaire();
-      const firstTime = bookings.filter(b => b.type === 'primera');
-      const completionPct = firstTime.length ? Math.round((responses.length / firstTime.length) * 100) : 100;
-
-      // Promedio de Disposición al Cambio (q73, 0-10) o Vitalidad previa (q4)
-      const readinessScores = responses
-        .map(r => Number(r.answers?.q73 ?? r.answers?.q4))
-        .filter(n => !isNaN(n) && n > 0);
-      const avgEnergy = readinessScores.length
-        ? (readinessScores.reduce((a, b) => a + b, 0) / readinessScores.length).toFixed(1)
-        : '—';
-
-      // Conteo de diagnósticos médicos y ginecológicos (q11 + q28 o q2)
-      const diagCounts = {};
-      responses.forEach(r => {
-        const med = Array.isArray(r.answers?.q11) ? r.answers.q11 : (r.answers?.q2 ? (Array.isArray(r.answers.q2) ? r.answers.q2 : [r.answers.q2]) : []);
-        const gyn = Array.isArray(r.answers?.q28) ? r.answers.q28 : [];
-        [...med, ...gyn]
-          .filter(d => d && !String(d).toLowerCase().includes('ningun'))
-          .forEach(d => { diagCounts[d] = (diagCounts[d] || 0) + 1; });
+    function countArrayField(list, fieldIds, excludeOpts) {
+      const counts = {};
+      const excl = new Set((excludeOpts || []).map(x => String(x).toLowerCase()));
+      list.forEach(r => {
+        const seen = new Set();
+        fieldIds.forEach(fid => {
+          const val = r.answers?.[fid];
+          const arr = Array.isArray(val) ? val : (val ? [val] : []);
+          arr.forEach(item => {
+            const clean = String(item || '').trim();
+            if (!clean) return;
+            const low = clean.toLowerCase();
+            if (low.includes('ningun') || low === 'no lo sé' || excl.has(low)) return;
+            if (!seen.has(clean)) {
+              seen.add(clean);
+              counts[clean] = (counts[clean] || 0) + 1;
+            }
+          });
+        });
       });
+      return counts;
+    }
 
-      // Conteo de ciclo menstrual (q23 o q3)
-      const cycleCounts = {};
-      responses.forEach(r => {
-        const c = r.answers?.q23 || r.answers?.q3;
-        if (c) cycleCounts[c] = (cycleCounts[c] || 0) + 1;
+    function countSingleField(list, fieldId) {
+      const counts = {};
+      list.forEach(r => {
+        const v = String(r.answers?.[fieldId] ?? '').trim();
+        if (v) counts[v] = (counts[v] || 0) + 1;
       });
+      return counts;
+    }
 
-      // Conteo de objetivos / síntomas digestivos frecuentes (q39 o q9/q5)
-      const goalCounts = {};
-      responses.forEach(r => {
-        if (Array.isArray(r.answers?.q39) && r.answers.q39.length) {
-          r.answers.q39
-            .filter(x => x && !String(x).toLowerCase().includes('ninguno'))
-            .forEach(g => { goalCounts[g] = (goalCounts[g] || 0) + 1; });
-        } else {
-          const g = r.answers?.q9 || r.answers?.q5;
-          if (g) goalCounts[g] = (goalCounts[g] || 0) + 1;
-        }
-      });
-
-      // Conteo de estudios de laboratorio (q18 o q6)
+    function countLabs(list) {
       const labCounts = { 'Con laboratorios recientes': 0, 'Sin laboratorios': 0 };
-      responses.forEach(r => {
+      list.forEach(r => {
         const labAns = String(r.answers?.q18 || r.answers?.q6 || '');
         if (labAns.startsWith('Sí')) labCounts['Con laboratorios recientes'] += 1;
         else if (labAns.startsWith('No')) labCounts['Sin laboratorios'] += 1;
       });
+      return labCounts;
+    }
 
-      const container = document.getElementById('questionnaire-stats-box');
-      container.innerHTML = `
-        <div class="q-kpi-3col">
-          <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
-            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Tasa Completado</div>
-            <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700;">${completionPct}%</div>
-            <div style="font-size:0.72rem; color:var(--color-pine);">${responses.length} de ${firstTime.length} pacientes 1ª vez</div>
-          </div>
-          <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
-            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Compromiso Promedio</div>
-            <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:var(--color-bronze);">${avgEnergy} / 10</div>
-            <div style="font-size:0.72rem; color:var(--color-pine);">Disposición al cambio (0–10)</div>
-          </div>
-          <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
-            <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Preguntas Activas</div>
-            <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700;">${qConfig.questions.length}</div>
-            <div style="font-size:0.72rem; color:var(--color-pine);">P6–P75 con condicionales</div>
-          </div>
+    function avgReadiness(list) {
+      const scores = list
+        .map(r => Number(r.answers?.q73 ?? r.answers?.q4))
+        .filter(n => !isNaN(n) && n > 0);
+      return scores.length
+        ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
+        : '—';
+    }
+
+    function renderQuestionnaireStats() {
+      const bookings = getPaidBookings();
+      const allResponses = VDT.read(VDT.KEYS.responses, []);
+      const qConfig = VDT.getQuestionnaire();
+
+      const firstTimeBookings = bookings.filter(b => b.type === 'primera' || b.type === 'reset30');
+      const womenBookings = firstTimeBookings.filter(b => (b.patientGender || 'femenino') !== 'masculino');
+      const menBookings = firstTimeBookings.filter(b => b.patientGender === 'masculino');
+
+      const withGender = allResponses.map(r => ({ ...r, _gender: resolvePatientGender(r, bookings) }));
+      const womenResponses = withGender.filter(r => r._gender === 'femenino');
+      const menResponses = withGender.filter(r => r._gender === 'masculino');
+
+      const filterBarHtml = `
+        <div class="gender-filter-bar" role="tablist" aria-label="Filtrar estadísticas por género">
+          <button type="button" class="gender-pill-btn ${currentGenderFilter === 'todos' ? 'active' : ''}" onclick="setGenderStatsFilter('todos')">
+            <span>Todos (General)</span>
+            <span class="gender-count-badge">${withGender.length}</span>
+          </button>
+          <button type="button" class="gender-pill-btn ${currentGenderFilter === 'femenino' ? 'active-f' : ''}" onclick="setGenderStatsFilter('femenino')">
+            <span>Estadísticas Mujeres</span>
+            <span class="gender-count-badge">${womenResponses.length}</span>
+          </button>
+          <button type="button" class="gender-pill-btn ${currentGenderFilter === 'masculino' ? 'active-m' : ''}" onclick="setGenderStatsFilter('masculino')">
+            <span>Estadísticas Hombres</span>
+            <span class="gender-count-badge">${menResponses.length}</span>
+          </button>
         </div>
-
-        <h4 style="font-size:0.9rem; margin:0 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
-          Grafo 1 · Distribución de Ciclo Menstrual (P23)
-        </h4>
-        ${buildDonutSVG(Object.entries(cycleCounts), responses.length, responses.length, 'PACIENTES')}
-
-        <h4 style="font-size:0.9rem; margin:1.1rem 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
-          Grafo 2 · Estudios de Laboratorio Recientes (P18)
-        </h4>
-        ${buildDonutSVG(Object.entries(labCounts), responses.length, `${Math.round(((labCounts['Con laboratorios recientes'] || 0) / Math.max(1, responses.length)) * 100)}%`, 'CON LABS')}
-
-        <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
-          Grafo 3 · Diagnósticos Hormonales, Ginecológicos y Metabólicos (P11 / P28)
-        </h4>
-        ${Object.entries(diagCounts).map(([label, count]) => {
-          const pct = Math.round((count / Math.max(1, responses.length)) * 100);
-          return `
-            <div class="bar-row">
-              <div class="bar-label"><span>${label}</span><span>${count} pac. (${pct}%)</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-            </div>
-          `;
-        }).join('') || '<p style="font-size:0.82rem;">Sin respuestas registradas.</p>'}
-
-        <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
-          Grafo 4 · Síntomas Digestivos y Metas Clínicas (P39 / P9)
-        </h4>
-        ${Object.entries(goalCounts).map(([label, count]) => {
-          const pct = Math.round((count / Math.max(1, responses.length)) * 100);
-          return `
-            <div class="bar-row">
-              <div class="bar-label"><span>${label}</span><span>${count} pac. (${pct}%)</span></div>
-              <div class="bar-track"><div class="bar-fill gold" style="width:${pct}%"></div></div>
-            </div>
-          `;
-        }).join('') || '<p style="font-size:0.82rem;">Sin respuestas registradas.</p>'}
       `;
 
-      // Renderizar matriz detallada inferior por paciente
+      const container = document.getElementById('questionnaire-stats-box');
+      let bodyHtml = '';
+
+      if (currentGenderFilter === 'todos') {
+        const completionPct = firstTimeBookings.length ? Math.round((withGender.length / firstTimeBookings.length) * 100) : 100;
+        const avgEnergy = avgReadiness(withGender);
+        const labCounts = countLabs(withGender);
+        const medCounts = countArrayField(withGender, ['q11']);
+        const changesCounts = countArrayField(withGender, ['q8']);
+
+        bodyHtml = `
+          <div class="q-kpi-3col">
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Tasa Completado</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700;">${completionPct}%</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">${withGender.length} de ${firstTimeBookings.length} pacientes iniciales</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Compromiso Promedio</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:var(--color-bronze);">${avgEnergy} / 10</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">Disposición al cambio (0–10)</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Preguntas Activas</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700;">${qConfig.questions.length}</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">Sección 4 exclusiva mujeres</div>
+            </div>
+          </div>
+
+          <h4 style="font-size:0.9rem; margin:0 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
+            Grafo 0 · Distribución de Pacientes por Género
+          </h4>
+          ${buildDonutSVG(
+            [['Mujeres (Femenino)', womenResponses.length], ['Hombres (Masculino)', menResponses.length]],
+            withGender.length,
+            withGender.length,
+            'PACIENTES',
+            ['#8A3F5B', '#2B5468']
+          )}
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem; margin:1rem 0 1.15rem;">
+            <div style="background:#FBF1F4; border:1px solid #E5BAC8; border-radius:14px; padding:0.9rem;">
+              <div style="font-size:0.72rem; text-transform:uppercase; font-weight:700; color:#8A3F5B;">Perfil Mujeres</div>
+              <div style="font-family:var(--font-heading); font-size:1.45rem; font-weight:700; color:#6E3249; margin:0.15rem 0;">${womenResponses.length} cuestionarios</div>
+              <div style="font-size:0.74rem; color:#6E3249; margin-bottom:0.6rem;">Incluye ciclo menstrual, SOP, endometriosis y perimenopausia.</div>
+              <button type="button" class="btn-mini" style="background:#8A3F5B; color:#FEFAFA; border-color:#8A3F5B;" onclick="setGenderStatsFilter('femenino')">Ver gráficas Mujeres →</button>
+            </div>
+            <div style="background:#EDF3F6; border:1px solid #ADC7D4; border-radius:14px; padding:0.9rem;">
+              <div style="font-size:0.72rem; text-transform:uppercase; font-weight:700; color:#2B5468;">Perfil Hombres</div>
+              <div style="font-family:var(--font-heading); font-size:1.45rem; font-weight:700; color:#1E3C4B; margin:0.15rem 0;">${menResponses.length} cuestionarios</div>
+              <div style="font-size:0.74rem; color:#1E3C4B; margin-bottom:0.6rem;">Sin preguntas ginecológicas. Enfocado en metabolismo, hábitos y energía.</div>
+              <button type="button" class="btn-mini" style="background:#2B5468; color:#FEFAFA; border-color:#2B5468;" onclick="setGenderStatsFilter('masculino')">Ver gráficas Hombres →</button>
+            </div>
+          </div>
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
+            Grafo 1 · Estudios de Laboratorio Recientes (P18)
+          </h4>
+          ${buildDonutSVG(Object.entries(labCounts), withGender.length, `${Math.round(((labCounts['Con laboratorios recientes'] || 0) / Math.max(1, withGender.length)) * 100)}%`, 'CON LABS', CHART_COLORS)}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
+            Grafo 2 · Condiciones Médicas Generales (P11)
+          </h4>
+          ${buildBarListHTML(medCounts, withGender.length, '', 'Sin condiciones médicas reportadas.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
+            Grafo 3 · Cambios Recientes Reportados (P8)
+          </h4>
+          ${buildBarListHTML(changesCounts, withGender.length, 'background:var(--gradient-gold);', 'Sin cambios registrados aún.')}
+        `;
+      } else if (currentGenderFilter === 'femenino') {
+        const wPct = womenBookings.length ? Math.round((womenResponses.length / womenBookings.length) * 100) : (womenResponses.length ? 100 : 0);
+        const wLabs = countLabs(womenResponses);
+        const cycleCounts = countSingleField(womenResponses, 'q23');
+        const regCounts = countSingleField(womenResponses, 'q25');
+        const diagCounts = countArrayField(womenResponses, ['q28', 'q11']);
+        const symCounts = countArrayField(womenResponses, ['q34']);
+        const hotFlashCounts = countSingleField(womenResponses, 'q35');
+
+        bodyHtml = `
+          <div style="background:#FBF1F4; border:1px solid #E5BAC8; border-left:4px solid #8A3F5B; border-radius:12px; padding:0.75rem 0.95rem; font-size:0.8rem; color:#6E3249; margin-bottom:1rem;">
+            <strong>Vista exclusiva: Estadísticas de Mujeres.</strong> Incluye análisis de ciclo menstrual, regularidad, diagnósticos hormonales/ginecológicos y síntomas de transición hormonal (Sección 4 completa).
+          </div>
+          <div class="q-kpi-3col">
+            <div style="background:#FBF1F4; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid #E5BAC8;">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:#8A3F5B; font-weight:700;">Pacientes Mujeres</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:#6E3249;">${womenResponses.length}</div>
+              <div style="font-size:0.72rem; color:#6E3249;">${wPct}% de ${womenBookings.length} citas iniciales</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Compromiso Promedio</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:var(--color-bronze);">${avgReadiness(womenResponses)} / 10</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">Disposición al cambio (0–10)</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Con Laboratorios</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:#253B2E;">${Math.round(((wLabs['Con laboratorios recientes'] || 0) / Math.max(1, womenResponses.length)) * 100)}%</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">${wLabs['Con laboratorios recientes']} de ${womenResponses.length}</div>
+            </div>
+          </div>
+
+          <h4 style="font-size:0.9rem; margin:0 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:#6E3249;">
+            Grafo 1 · Estado del Ciclo Menstrual (P23)
+          </h4>
+          ${buildDonutSVG(Object.entries(cycleCounts), womenResponses.length, womenResponses.length, 'MUJERES', WOMEN_COLORS)}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#6E3249;">
+            Grafo 2 · Regularidad del Ciclo (P25)
+          </h4>
+          ${buildBarListHTML(regCounts, womenResponses.length, 'background:linear-gradient(90deg, #8A3F5B, #B86B86);', 'Sin datos de regularidad menstrual aún.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#6E3249;">
+            Grafo 3 · Diagnósticos Ginecológicos y Hormonales (P28 / P11)
+          </h4>
+          ${buildBarListHTML(diagCounts, womenResponses.length, 'background:linear-gradient(90deg, #6E3249, #A77237);', 'Sin diagnósticos reportados aún.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#6E3249;">
+            Grafo 4 · Síntomas Hormonales y Perimenopausia (P34)
+          </h4>
+          ${buildBarListHTML(symCounts, womenResponses.length, 'background:var(--gradient-gold);', 'Sin síntomas hormonales reportados aún.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:#6E3249;">
+            Grafo 5 · Frecuencia de Bochornos / Sudoración Nocturna (P35)
+          </h4>
+          ${buildDonutSVG(Object.entries(hotFlashCounts), womenResponses.length, womenResponses.length, 'MUJERES', WOMEN_COLORS)}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-pine);">
+            Grafo 6 · Estudios de Laboratorio Recientes (P18)
+          </h4>
+          ${buildDonutSVG(Object.entries(wLabs), womenResponses.length, `${Math.round(((wLabs['Con laboratorios recientes'] || 0) / Math.max(1, womenResponses.length)) * 100)}%`, 'CON LABS', WOMEN_COLORS)}
+        `;
+      } else {
+        const mPct = menBookings.length ? Math.round((menResponses.length / menBookings.length) * 100) : (menResponses.length ? 100 : 0);
+        const mLabs = countLabs(menResponses);
+        const changesMen = countArrayField(menResponses, ['q8'], ['Cambios en mi ciclo menstrual']);
+        const medMen = countArrayField(menResponses, ['q11'], ['Síndrome de ovario poliquístico (SOP)', 'Endometriosis']);
+        const exerciseCounts = countSingleField(menResponses, 'q59');
+        const sleepCounts = countSingleField(menResponses, 'q57');
+        const mealsCounts = countSingleField(menResponses, 'q40');
+
+        bodyHtml = `
+          <div style="background:#EDF3F6; border:1px solid #ADC7D4; border-left:4px solid #2B5468; border-radius:12px; padding:0.75rem 0.95rem; font-size:0.8rem; color:#1E3C4B; margin-bottom:1rem;">
+            <strong>Vista exclusiva: Estadísticas de Hombres.</strong> La Sección 4 (salud hormonal y ginecológica) se omite automáticamente en esta vista para mostrar únicamente métricas metabólicas, de hábitos, sueño y actividad física.
+          </div>
+          <div class="q-kpi-3col">
+            <div style="background:#EDF3F6; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid #ADC7D4;">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:#2B5468; font-weight:700;">Pacientes Hombres</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:#1E3C4B;">${menResponses.length}</div>
+              <div style="font-size:0.72rem; color:#1E3C4B;">${mPct}% de ${menBookings.length} citas iniciales</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Compromiso Promedio</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:var(--color-bronze);">${avgReadiness(menResponses)} / 10</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">Disposición al cambio (0–10)</div>
+            </div>
+            <div style="background:#FAF6F0; padding:0.85rem; border-radius:14px; text-align:center; border:1px solid rgba(167,114,55,0.2);">
+              <div style="font-size:0.68rem; text-transform:uppercase; color:var(--color-sage-dark); font-weight:700;">Con Laboratorios</div>
+              <div style="font-family:var(--font-heading); font-size:1.7rem; font-weight:700; color:#253B2E;">${Math.round(((mLabs['Con laboratorios recientes'] || 0) / Math.max(1, menResponses.length)) * 100)}%</div>
+              <div style="font-size:0.72rem; color:var(--color-pine);">${mLabs['Con laboratorios recientes']} de ${menResponses.length}</div>
+            </div>
+          </div>
+
+          <h4 style="font-size:0.9rem; margin:0 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 1 · Estudios de Laboratorio Recientes (P18)
+          </h4>
+          ${buildDonutSVG(Object.entries(mLabs), menResponses.length, `${Math.round(((mLabs['Con laboratorios recientes'] || 0) / Math.max(1, menResponses.length)) * 100)}%`, 'CON LABS', MEN_COLORS)}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 2 · Cambios y Motivos de Consulta (P8)
+          </h4>
+          ${buildBarListHTML(changesMen, menResponses.length, 'background:linear-gradient(90deg, #2B5468, #4A7B93);', 'Aún no hay cuestionarios respondidos por hombres.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 3 · Condiciones Metabólicas y Médicas (P11)
+          </h4>
+          ${buildBarListHTML(medMen, menResponses.length, 'background:linear-gradient(90deg, #1E3C4B, #3D5540);', 'Sin condiciones metabólicas o médicas registradas en hombres.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.5rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 4 · Actividad Física Intencional (P59)
+          </h4>
+          ${buildDonutSVG(Object.entries(exerciseCounts), menResponses.length, menResponses.length, 'HOMBRES', MEN_COLORS)}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 5 · Calidad e Interrupciones de Sueño (P57)
+          </h4>
+          ${buildBarListHTML(sleepCounts, menResponses.length, 'background:linear-gradient(90deg, #2B5468, #83917B);', 'Sin datos de sueño registrados aún.')}
+
+          <h4 style="font-size:0.9rem; margin:1.1rem 0 0.55rem; text-transform:uppercase; letter-spacing:0.05em; color:#1E3C4B;">
+            Grafo 6 · Frecuencia de Comidas al Día (P40)
+          </h4>
+          ${buildBarListHTML(mealsCounts, menResponses.length, 'background:var(--gradient-gold);', 'Sin datos de frecuencia alimentaria registrados aún.')}
+        `;
+      }
+
+      container.innerHTML = filterBarHtml + bodyHtml;
+
+      // Renderizar matriz detallada inferior filtrada por género
+      const filteredResponses = currentGenderFilter === 'todos'
+        ? withGender
+        : withGender.filter(r => r._gender === currentGenderFilter);
+      const visibleQuestions = currentGenderFilter === 'masculino'
+        ? qConfig.questions.filter(q => !q.femaleOnly)
+        : qConfig.questions;
+
       const matrixWrap = document.getElementById('questionnaire-matrix-wrap');
       if (matrixWrap) {
-        if (responses.length === 0) {
-          matrixWrap.innerHTML = `<p style="font-size:0.84rem; color:var(--color-sage-dark);">Aún no hay cuestionarios respondidos.</p>`;
+        if (filteredResponses.length === 0) {
+          const emptyMsg = currentGenderFilter === 'masculino'
+            ? 'Aún no hay cuestionarios respondidos por pacientes hombres.'
+            : (currentGenderFilter === 'femenino'
+                ? 'Aún no hay cuestionarios respondidos por pacientes mujeres.'
+                : 'Aún no hay cuestionarios respondidos.');
+          matrixWrap.innerHTML = `<p style="font-size:0.84rem; color:var(--color-sage-dark);">${emptyMsg}</p>`;
         } else {
           matrixWrap.innerHTML = `
             <table class="res-table">
@@ -2433,7 +2731,8 @@
                 <tr>
                   <th>Folio</th>
                   <th>Paciente</th>
-                  ${qConfig.questions.map((q, i) => {
+                  <th>Género</th>
+                  ${visibleQuestions.map((q, i) => {
                     const qNum = /^q(\d+)$/.test(q.id) ? q.id.slice(1) : (i + 1);
                     return `<th>P${qNum}: ${escHtml(q.label.slice(0, 34))}${q.label.length > 34 ? '…' : ''}</th>`;
                   }).join('')}
@@ -2441,14 +2740,19 @@
                 </tr>
               </thead>
               <tbody>
-                ${responses.map(r => `
+                ${filteredResponses.map(r => {
+                  const gPill = r._gender === 'masculino'
+                    ? `<span class="status-pill status-gender-m" style="font-size:0.66rem;">Hombre</span>`
+                    : `<span class="status-pill status-gender-f" style="font-size:0.66rem;">Mujer</span>`;
+                  return `
                   <tr>
                     <td><strong style="color:var(--color-bronze); font-family:monospace;">${r.folio}</strong></td>
                     <td>
-                      <div style="font-weight:700;">${r.patientName}</div>
-                      <div style="font-size:0.72rem; color:var(--color-sage-dark);">${r.patientEmail}</div>
+                      <div style="font-weight:700;">${escHtml(r.patientName)}</div>
+                      <div style="font-size:0.72rem; color:var(--color-sage-dark);">${escHtml(r.patientEmail)}</div>
                     </td>
-                    ${qConfig.questions.map(q => {
+                    <td>${gPill}</td>
+                    ${visibleQuestions.map(q => {
                       const val = r.answers?.[q.id];
                       const txt = VDT.formatAnswer ? VDT.formatAnswer(val) : (Array.isArray(val) ? val.join(', ') : (val ?? ''));
                       return `<td style="font-size:0.78rem; max-width:220px;">${txt ? escHtml(txt) : '—'}</td>`;
@@ -2456,8 +2760,8 @@
                     <td>
                       <button type="button" class="btn-mini" onclick="exportSinglePatientCSV('${r.patientEmail}')">Excel (.CSV)</button>
                     </td>
-                  </tr>
-                `).join('')}
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
           `;
@@ -2485,23 +2789,35 @@
       URL.revokeObjectURL(url);
     }
 
-    // 1. Exportar todos los cuestionarios respondidos a Excel
+    // 1. Exportar todos los cuestionarios respondidos a Excel (respeta el filtro de género activo)
     document.getElementById('btn-export-questionnaire-excel').addEventListener('click', () => {
+      const bookings = getPaidBookings();
       const qConfig = VDT.getQuestionnaire();
-      const responses = VDT.read(VDT.KEYS.responses, []);
-      const headers = ['Folio', 'Nombre Paciente', 'Correo Electrónico', 'Fecha Respuesta', ...qConfig.questions.map((q, i) => {
+      const allResponses = VDT.read(VDT.KEYS.responses, []).map(r => ({
+        ...r,
+        _gender: resolvePatientGender(r, bookings)
+      }));
+      const responses = currentGenderFilter === 'todos'
+        ? allResponses
+        : allResponses.filter(r => r._gender === currentGenderFilter);
+      const exportQuestions = currentGenderFilter === 'masculino'
+        ? qConfig.questions.filter(q => !q.femaleOnly)
+        : qConfig.questions;
+      const headers = ['Folio', 'Nombre Paciente', 'Correo Electrónico', 'Género', 'Fecha Respuesta', ...exportQuestions.map((q, i) => {
         const qNum = /^q(\d+)$/.test(q.id) ? q.id.slice(1) : (i + 1);
         return `P${qNum}. ${q.label}`;
       })];
       const rows = [headers];
       responses.forEach(r => {
-        const ansCells = qConfig.questions.map(q => {
+        const ansCells = exportQuestions.map(q => {
           const v = r.answers?.[q.id];
           return VDT.formatAnswer ? VDT.formatAnswer(v) : (Array.isArray(v) ? v.join(' | ') : (v ?? ''));
         });
-        rows.push([r.folio, r.patientName, r.patientEmail, (r.submittedAt || '').slice(0, 10), ...ansCells]);
+        const gLabel = r._gender === 'masculino' ? 'Hombre (Masculino)' : 'Mujer (Femenino)';
+        rows.push([r.folio, r.patientName, r.patientEmail, gLabel, (r.submittedAt || '').slice(0, 10), ...ansCells]);
       });
-      downloadCSVFile('Cuestionarios_Primera_Consulta_Valeria.csv', rows);
+      const suffix = currentGenderFilter === 'masculino' ? '_Hombres' : (currentGenderFilter === 'femenino' ? '_Mujeres' : '');
+      downloadCSVFile(`Cuestionarios_Primera_Consulta${suffix}_Valeria.csv`, rows);
     });
 
     // 2. Exportar resumen general de todos los clientes + sus respuestas a Excel
@@ -2567,7 +2883,7 @@
         ['Folio', 'Tipo de Consulta', 'Modalidad', 'Enfoque', 'Fecha', 'Horario', 'Monto Pagado (MXN)']
       ];
       bookings.forEach(b => {
-        rows.push([b.folio, b.type === 'primera' ? '1ª Consulta' : 'Seguimiento', b.modality, b.focus || '', b.dateLabel, VDT.slotLabel(b.time), b.price]);
+        rows.push([b.folio, shortTypeLabel(b.type), b.modality, b.focus || '', b.dateLabel, VDT.slotLabel(b.time), b.price]);
       });
 
       const applicableQuestions = qConfig.questions.filter(q =>

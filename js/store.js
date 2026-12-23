@@ -363,7 +363,11 @@ const VDT = {
     const d = day !== undefined ? Number(day) : t.day;
     const blocked = this.read(this.KEYS.blocked, {});
     const dKey = this.dateKey(y, m, d);
-    const byKey = blocked[dKey] || [];
+    const byKey = Array.isArray(blocked[dKey]) ? blocked[dKey] : [];
+    const apiEnabled = typeof window !== 'undefined' && window.VDT_API && typeof window.VDT_API.isEnabled === 'function' && window.VDT_API.isEnabled();
+    if (apiEnabled) {
+      return Array.from(new Set(byKey));
+    }
     const paid = this.getPaidHoursForDate(y, m, d);
     return Array.from(new Set([...byKey, ...paid]));
   },
@@ -388,9 +392,24 @@ const VDT = {
   // Bloqueo temporal de horarios (15 min) durante el proceso de pago
   pruneExpiredHolds() {
     const now = Date.now();
-    const list = this.read(this.KEYS.holds, []);
-    const active = Array.isArray(list) ? list.filter(h => h && h.expiresAt > now) : [];
-    if (!Array.isArray(list) || active.length !== list.length) {
+    const raw = this.read(this.KEYS.holds, []);
+    let list = [];
+    let needsNormalize = false;
+    if (Array.isArray(raw)) {
+      list = raw;
+    } else if (raw && typeof raw === 'object') {
+      needsNormalize = true;
+      Object.entries(raw).forEach(([dateKey, items]) => {
+        if (!Array.isArray(items)) return;
+        items.forEach(h => {
+          if (h && h.time && h.expiresAt) {
+            list.push({ dateKey, time: h.time, token: h.token || '', expiresAt: Number(h.expiresAt) });
+          }
+        });
+      });
+    }
+    const active = list.filter(h => h && Number(h.expiresAt) > now);
+    if (needsNormalize || !Array.isArray(raw) || active.length !== list.length) {
       this.write(this.KEYS.holds, active);
     }
     return active;
@@ -818,7 +837,11 @@ const VDT = {
      con soporte para campos condicionales (dependsOn) que se habilitan según la respuesta previa.
      ---------------------------------------------------------------------- */
   isQuestionEnabled(qq, answers) {
-    if (!qq || !qq.dependsOn || !qq.dependsOn.id) return true;
+    if (!qq) return false;
+    if (qq.femaleOnly && answers && answers.q_sexo === 'Hombre (Masculino)') {
+      return false;
+    }
+    if (!qq.dependsOn || !qq.dependsOn.id) return true;
     const dep = qq.dependsOn;
     const rawVal = answers ? answers[dep.id] : undefined;
     const val = (rawVal && typeof rawVal === 'object' && !Array.isArray(rawVal) && rawVal.value !== undefined)
@@ -870,16 +893,24 @@ const VDT = {
       '2 o más veces al día'
     ];
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       title: 'VAL NUTRICIÓN · Historia clínica inicial · 30 días para ti',
-      intro: '¡Bienvenida a VAL NUTRICIÓN! Antes de nuestra primera consulta, me gustaría conocer un poco más sobre ti, tu salud, tus hábitos alimentarios y los cambios que has experimentado. Tus respuestas me ayudarán a preparar una valoración nutricional individualizada. Tiempo estimado: 12–18 minutos.',
+      intro: '¡Bienvenida/o a VAL NUTRICIÓN! Antes de nuestra primera consulta, me gustaría conocer un poco más sobre ti, tu salud, tus hábitos alimentarios y los cambios que has experimentado. Tus respuestas me ayudarán a preparar una valoración nutricional individualizada. Tiempo estimado: 12–18 minutos.',
       updatedAt: new Date().toISOString(),
       questions: [
-        // SECCIÓN 1 (desde pregunta 6)
+        // SECCIÓN 1. Datos generales, ocupación y rutina diaria
+        {
+          id: 'q_sexo',
+          section: 'Sección 1. Datos generales, ocupación y rutina diaria',
+          sectionIntro: 'Esta información nos permite adaptar automáticamente el cuestionario clínico a tu caso y omitir preguntas que no aplican.',
+          type: 'single',
+          required: true,
+          label: 'Sexo biológico',
+          note: 'Si seleccionas "Hombre (Masculino)", se omitirán automáticamente las preguntas de menstruación, ciclo menstrual y ginecología.',
+          options: ['Mujer (Femenino)', 'Hombre (Masculino)']
+        },
         {
           id: 'q6',
-          section: 'Sección 1. Ocupación y rutina diaria',
-          sectionIntro: 'Cuéntame brevemente sobre tu actividad laboral y tus horarios habituales.',
           type: 'textarea',
           required: true,
           label: '¿A qué te dedicas actualmente y cómo es, en general, tu horario de trabajo?',
@@ -902,6 +933,7 @@ const VDT = {
           required: true,
           label: '¿Qué cambios has notado en tu salud o bienestar durante los últimos meses?',
           note: 'Puedes seleccionar más de una opción.',
+          femaleOnlyOptions: ['Cambios en mi ciclo menstrual'],
           options: [
             'Cambios en mi peso o composición corporal',
             'Cansancio o falta de energía',
@@ -939,6 +971,7 @@ const VDT = {
           required: true,
           label: '¿Tienes alguna enfermedad o condición médica diagnosticada por un profesional de la salud?',
           note: 'Selecciona todas las opciones que correspondan.',
+          femaleOnlyOptions: ['Síndrome de ovario poliquístico (SOP)', 'Endometriosis'],
           options: [
             'Hipotiroidismo',
             'Hipertiroidismo',
@@ -1044,6 +1077,7 @@ const VDT = {
         // SECCIÓN 4. Salud hormonal y ginecológica
         {
           id: 'q22',
+          femaleOnly: true,
           section: 'Sección 4. Salud hormonal y ginecológica',
           sectionIntro: 'Las siguientes preguntas nos ayudarán a conocer tu salud hormonal, tus antecedentes ginecológicos y los cambios que has experimentado en tu ciclo menstrual. Si alguna pregunta no aplica a tu situación o no conoces la respuesta, puedes indicarlo.',
           type: 'text',
@@ -1053,6 +1087,7 @@ const VDT = {
         },
         {
           id: 'q23',
+          femaleOnly: true,
           type: 'single',
           required: true,
           label: '¿Actualmente tienes menstruaciones?',
@@ -1068,6 +1103,7 @@ const VDT = {
         },
         {
           id: 'q24',
+          femaleOnly: true,
           type: 'date',
           required: false,
           label: '¿Cuándo fue el primer día de tu última menstruación?',
@@ -1075,6 +1111,7 @@ const VDT = {
         },
         {
           id: 'q25',
+          femaleOnly: true,
           type: 'single',
           required: true,
           label: 'Cuando tienes menstruaciones, ¿aproximadamente cada cuántos días comienza un nuevo periodo?',
@@ -1089,6 +1126,7 @@ const VDT = {
         },
         {
           id: 'q26',
+          femaleOnly: true,
           type: 'single',
           required: true,
           label: '¿Cuántos días suele durar tu sangrado menstrual?',
@@ -1104,6 +1142,7 @@ const VDT = {
         },
         {
           id: 'q27',
+          femaleOnly: true,
           type: 'multiple',
           required: false,
           label: '¿Has notado alguno de los siguientes cambios en tu menstruación durante el último año?',
@@ -1122,6 +1161,7 @@ const VDT = {
         },
         {
           id: 'q28',
+          femaleOnly: true,
           type: 'multiple',
           required: true,
           label: '¿Alguna vez un médico te ha diagnosticado alguna de las siguientes condiciones ginecológicas?',
@@ -1139,6 +1179,7 @@ const VDT = {
         },
         {
           id: 'q29',
+          femaleOnly: true,
           type: 'single',
           required: true,
           label: '¿Has estado embarazada alguna vez?',
@@ -1146,6 +1187,7 @@ const VDT = {
         },
         {
           id: 'q30',
+          femaleOnly: true,
           type: 'textarea',
           required: false,
           label: 'Si has estado embarazada, ¿cuántos embarazos y partos has tenido? Si lo consideras relevante, menciona alguna complicación importante.',
@@ -1154,6 +1196,7 @@ const VDT = {
         },
         {
           id: 'q31',
+          femaleOnly: true,
           type: 'multiple',
           required: true,
           label: '¿Actualmente utilizas algún método anticonceptivo?',
@@ -1171,6 +1214,7 @@ const VDT = {
         },
         {
           id: 'q32',
+          femaleOnly: true,
           type: 'single',
           required: false,
           label: '¿Actualmente utilizas algún tratamiento hormonal indicado por un médico?',
@@ -1178,6 +1222,7 @@ const VDT = {
         },
         {
           id: 'q33',
+          femaleOnly: true,
           type: 'textarea',
           required: false,
           label: 'Si utilizas algún tratamiento hormonal, indica el nombre del medicamento, la dosis y desde cuándo lo utilizas.',
@@ -1186,6 +1231,7 @@ const VDT = {
         },
         {
           id: 'q34',
+          femaleOnly: true,
           type: 'multiple',
           required: false,
           label: 'Durante los últimos 3 meses, ¿has presentado alguno de los siguientes síntomas o cambios?',
@@ -1209,6 +1255,7 @@ const VDT = {
         },
         {
           id: 'q35',
+          femaleOnly: true,
           type: 'single',
           required: false,
           label: '¿Con qué frecuencia experimentas bochornos o sudoración nocturna?',
@@ -1223,6 +1270,7 @@ const VDT = {
         },
         {
           id: 'q36',
+          femaleOnly: true,
           type: 'scale',
           min: 0,
           max: 10,
@@ -1234,6 +1282,7 @@ const VDT = {
         },
         {
           id: 'q37',
+          femaleOnly: true,
           type: 'single',
           required: false,
           label: '¿Desde cuándo comenzaste a notar estos síntomas?',
@@ -1248,6 +1297,7 @@ const VDT = {
         },
         {
           id: 'q38',
+          femaleOnly: true,
           type: 'multiple',
           required: false,
           label: '¿Has consultado con algún profesional de la salud por estos síntomas?',
@@ -1672,7 +1722,7 @@ const VDT = {
 
   getQuestionnaire() {
     let q = this.read(this.KEYS.questionnaire, null);
-    if (!q || q.schemaVersion !== 3) {
+    if (!q || q.schemaVersion !== 4) {
       q = this.defaultQuestionnaire();
       this.write(this.KEYS.questionnaire, q);
     }

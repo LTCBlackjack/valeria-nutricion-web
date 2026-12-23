@@ -84,6 +84,26 @@ async function fetchScheduleState() {
   });
 }
 
+async function isDayEnabledInDb(dateISO) {
+  const excRes = await query(
+    'SELECT habilitado FROM dias_excepcion WHERE fecha = $1 LIMIT 1',
+    [dateISO]
+  );
+  if (excRes.rows.length > 0) {
+    return Boolean(excRes.rows[0].habilitado);
+  }
+  const [y, m, d] = String(dateISO).slice(0, 10).split('-').map(Number);
+  const dow = new Date(y, m - 1, d).getDay();
+  const baseRes = await query(
+    'SELECT activo FROM horario_semanal_base WHERE dia_semana = $1 LIMIT 1',
+    [dow]
+  );
+  if (baseRes.rows.length > 0) {
+    return Boolean(baseRes.rows[0].activo);
+  }
+  return [2, 4, 5].includes(dow);
+}
+
 async function createUniqueFolio(clientOrDb = { query }) {
   for (let i = 0; i < 8; i += 1) {
     const candidate = generateFolio();
@@ -136,6 +156,12 @@ app.post('/api/holds', async (req, res) => {
 
     if (!isValidIsoDate(dateISO) || !ALL_SLOTS.includes(timeSlot)) {
       return res.status(400).json({ ok: false, error: 'Fecha u horario no válido.' });
+    }
+    if (!(await isDayEnabledInDb(dateISO))) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Este día no está habilitado en la agenda de la Lic. Valeria. Por favor elige otro día.',
+      });
     }
     if (diffHoursFromNowMexicoCity(dateISO, timeSlot) < MIN_ADVANCE_HOURS) {
       return res.status(400).json({ ok: false, error: 'El horario debe tener al menos 2 horas de anticipación.' });
@@ -210,6 +236,7 @@ app.post('/api/checkout/preferencia', async (req, res) => {
     const patientName = String(body.patientName || '').trim();
     const patientEmail = String(body.patientEmail || '').trim().toLowerCase();
     const patientPhone = String(body.patientPhone || '').trim();
+    const patientGender = String(body.patientGender || '').trim().toLowerCase() === 'masculino' ? 'masculino' : 'femenino';
     const allowedTypes = ['primera', 'seguimiento', 'reset30', 'paquete3', 'paquete5'];
     const type = allowedTypes.includes(body.type) ? body.type : 'primera';
     const modality = body.modality === 'presencial' ? 'presencial' : 'virtual';
@@ -226,6 +253,12 @@ app.post('/api/checkout/preferencia', async (req, res) => {
     }
     if (!isValidIsoDate(dateISO) || !ALL_SLOTS.includes(timeSlot)) {
       return res.status(400).json({ ok: false, error: 'Selecciona una fecha y horario válidos.' });
+    }
+    if (!(await isDayEnabledInDb(dateISO))) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Este día no está habilitado en la agenda de la Lic. Valeria. Por favor elige otro día.',
+      });
     }
 
     // Regla de seguimiento: exigir consulta previa finalizada con indicaciones
@@ -350,14 +383,15 @@ app.post('/api/checkout/preferencia', async (req, res) => {
 
     const inserted = await query(
       `INSERT INTO reservas
-       (folio, paciente_nombre, paciente_email, paciente_telefono, tipo_consulta, modalidad, enfoque_clinico, servicio, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id, consentimiento_privacidad_en, consentimiento_politicas_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       (folio, paciente_nombre, paciente_email, paciente_telefono, paciente_genero, tipo_consulta, modalidad, enfoque_clinico, servicio, fecha_cita, hora_cita, monto_mxn, notas, estado_pago, mp_preference_id, consentimiento_privacidad_en, consentimiento_politicas_en)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        RETURNING *`,
       [
         folio,
         patientName,
         patientEmail,
         patientPhone,
+        patientGender,
         type,
         modality,
         focus,
@@ -841,7 +875,7 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
 app.get('/api/admin/dashboard', requireAdmin, async (_req, res) => {
   try {
     const [bookingsRes, respRes, surveysRes, specRes, qRes, schedule, analyticsRes] = await Promise.all([
-      query('SELECT * FROM reservas ORDER BY fecha_cita DESC, hora_cita DESC, id DESC'),
+      query("SELECT * FROM reservas WHERE estado_pago = 'pagado' ORDER BY fecha_cita DESC, hora_cita DESC, id DESC"),
       query('SELECT * FROM cuestionario_respuestas ORDER BY enviado_en DESC'),
       query('SELECT * FROM encuestas_satisfaccion ORDER BY enviado_en DESC'),
       query('SELECT * FROM especialidades ORDER BY orden ASC, id ASC'),
