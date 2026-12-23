@@ -333,7 +333,11 @@ app.post('/api/checkout/preferencia', async (req, res) => {
       });
 
       const mpData = await mpResp.json().catch(() => ({}));
-      if (!mpResp.ok || !mpData.init_point) {
+      const isTestMp = mpToken.startsWith('TEST-');
+      const resolvedInitPoint = isTestMp
+        ? (mpData.sandbox_init_point || mpData.init_point)
+        : mpData.init_point;
+      if (!mpResp.ok || !resolvedInitPoint) {
         console.error('[MP/PREFERENCE] Error:', mpResp.status, mpData);
         return res.status(502).json({
           ok: false,
@@ -341,7 +345,7 @@ app.post('/api/checkout/preferencia', async (req, res) => {
         });
       }
       preferenceId = mpData.id || null;
-      initPoint = mpData.init_point;
+      initPoint = resolvedInitPoint;
     }
 
     const inserted = await query(
@@ -390,6 +394,7 @@ app.post('/api/checkout/preferencia', async (req, res) => {
       init_point: initPoint,
       holdToken,
       holdExpiresAt: expiraEn.toISOString(),
+      mpMode: isRealMp ? (mpToken.startsWith('TEST-') ? 'sandbox' : 'production') : 'simulated',
       simulated: !isRealMp,
       booking: mapBookingRow(reservaRow),
     });
