@@ -134,20 +134,42 @@ async function initDb() {
     }
   }
 
-  // Sembrar cuenta administrativa inicial si aún no existe
+  // Sembrar o migrar cuenta administrativa inicial
+  const LEGACY_ADMIN_EMAIL = 'valeria.delatorre.nutricion@gmail.com';
   const adminEmail = (
     process.env.ADMIN_EMAIL ||
     process.env.NUTRIOLOGA_EMAIL ||
-    'valeria.delatorre.nutricion@gmail.com'
+    'vidanutricionval@gmail.com'
   )
     .trim()
     .toLowerCase();
 
-  const existingAdmin = await pool.query(
-    'SELECT id FROM admin_usuarios WHERE LOWER(email) = $1 LIMIT 1',
-    [adminEmail]
-  );
-  if (existingAdmin.rows.length === 0) {
+  if (adminEmail !== LEGACY_ADMIN_EMAIL) {
+    const hasConfigured = await pool.query(
+      'SELECT id FROM admin_usuarios WHERE LOWER(email) = $1 LIMIT 1',
+      [adminEmail]
+    );
+    const hasLegacy = await pool.query(
+      'SELECT id FROM admin_usuarios WHERE LOWER(email) = $1 LIMIT 1',
+      [LEGACY_ADMIN_EMAIL]
+    );
+    if (hasLegacy.rows.length > 0) {
+      if (hasConfigured.rows.length > 0) {
+        await pool.query('DELETE FROM admin_usuarios WHERE LOWER(email) = $1', [LEGACY_ADMIN_EMAIL]);
+      } else {
+        const totalRes = await pool.query('SELECT COUNT(*)::int AS total FROM admin_usuarios');
+        if (totalRes.rows[0].total === 1) {
+          await pool.query(
+            'UPDATE admin_usuarios SET email = $1, actualizado_en = NOW() WHERE LOWER(email) = $2',
+            [adminEmail, LEGACY_ADMIN_EMAIL]
+          );
+        }
+      }
+    }
+  }
+
+  const totalAdmins = await pool.query('SELECT COUNT(*)::int AS total FROM admin_usuarios');
+  if (totalAdmins.rows[0].total === 0) {
     const hash =
       process.env.ADMIN_PASSWORD_HASH && process.env.ADMIN_PASSWORD_HASH.trim() !== ''
         ? process.env.ADMIN_PASSWORD_HASH.trim()

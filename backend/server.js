@@ -19,7 +19,7 @@ const { google } = require('googleapis');
 const app = express();
 app.use(express.json());
 
-const NUTRITIONIST_EMAIL = process.env.NUTRITIONIST_EMAIL || 'valeria.delatorre.nutricion@gmail.com';
+const NUTRITIONIST_EMAIL = process.env.NUTRITIONIST_EMAIL || 'vidanutricionval@gmail.com';
 const CALENDAR_ID = process.env.GOOGLE_CALENDAR_ID || 'primary';
 
 // 1. Configuración de transporte de Correo (SMTP / Resend / Gmail App Password)

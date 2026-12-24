@@ -22,7 +22,7 @@ $configFile = file_exists(__DIR__ . '/config.local.php')
 require_once $configFile;
 
 // Credenciales de la nutrióloga: definir ADMIN_PASSWORD_HASH (generado con password_hash) en config.local.php
-$adminEmail = defined('NUTRIOLOGA_EMAIL') ? NUTRIOLOGA_EMAIL : 'valeria.delatorre.nutricion@gmail.com';
+$adminEmail = defined('NUTRIOLOGA_EMAIL') ? NUTRIOLOGA_EMAIL : 'vidanutricionval@gmail.com';
 $adminPassHash = defined('ADMIN_PASSWORD_HASH') && ADMIN_PASSWORD_HASH !== ''
     ? ADMIN_PASSWORD_HASH
     : password_hash('Valeria2026!', PASSWORD_DEFAULT);

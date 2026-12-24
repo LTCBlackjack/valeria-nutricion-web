@@ -849,8 +849,16 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
 app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   try {
     const currentPassword = String(req.body.currentPassword || '');
+    const newEmail = String(req.body.newEmail || '').trim().toLowerCase();
     const newPassword = String(req.body.newPassword || '');
-    if (newPassword.length < 8) {
+
+    if (!currentPassword) {
+      return res.status(400).json({ ok: false, error: 'Ingresa tu contraseña actual.' });
+    }
+    if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return res.status(400).json({ ok: false, error: 'Ingresa un correo electrónico válido.' });
+    }
+    if (newPassword && newPassword.length < 8) {
       return res.status(400).json({ ok: false, error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
     }
 
@@ -858,17 +866,43 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
     if (r.rows.length === 0) {
       return res.status(404).json({ ok: false, error: 'Usuario no encontrado.' });
     }
-    const valid = await bcrypt.compare(currentPassword, r.rows[0].password_hash);
+    const admin = r.rows[0];
+    const valid = await bcrypt.compare(currentPassword, admin.password_hash);
     if (!valid) {
       return res.status(401).json({ ok: false, error: 'La contraseña actual es incorrecta.' });
     }
 
-    const nextHash = await bcrypt.hash(newPassword, 10);
-    await query('UPDATE admin_usuarios SET password_hash = $1, actualizado_en = NOW() WHERE id = $2', [nextHash, req.admin.id]);
-    return res.json({ ok: true });
+    const targetEmail = newEmail || String(admin.email).toLowerCase();
+    if (targetEmail === String(admin.email).toLowerCase() && !newPassword) {
+      return res.status(400).json({ ok: false, error: 'Ingresa un nuevo correo o una nueva contraseña.' });
+    }
+
+    if (targetEmail !== String(admin.email).toLowerCase()) {
+      const dup = await query(
+        'SELECT id FROM admin_usuarios WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1',
+        [targetEmail, admin.id]
+      );
+      if (dup.rows.length > 0) {
+        return res.status(409).json({ ok: false, error: 'Ese correo ya está registrado en otra cuenta administrativa.' });
+      }
+    }
+
+    const nextHash = newPassword ? await bcrypt.hash(newPassword, 10) : admin.password_hash;
+    await query(
+      'UPDATE admin_usuarios SET email = $1, password_hash = $2, actualizado_en = NOW() WHERE id = $3',
+      [targetEmail, nextHash, admin.id]
+    );
+
+    const token = signToken({
+      role: 'admin',
+      id: admin.id,
+      email: targetEmail,
+      nombre: admin.nombre,
+    });
+    return res.json({ ok: true, email: targetEmail, token });
   } catch (err) {
     console.error('[ADMIN/CHANGE-PASSWORD]', err);
-    return res.status(500).json({ ok: false, error: 'No se pudo cambiar la contraseña.' });
+    return res.status(500).json({ ok: false, error: 'No se pudieron actualizar las credenciales.' });
   }
 });
 

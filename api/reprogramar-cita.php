@@ -118,7 +118,7 @@ if ($mode === 'proposal') {
 $headers  = "MIME-Version: 1.0\r\n";
 $headers .= "Content-type: text/html; charset=UTF-8\r\n";
 $headers .= "From: Lic. Valeria de la Torre <contacto@valeriadelatorre.com>\r\n";
-$headers .= "Reply-To: valeria.delatorre.nutricion@gmail.com\r\n";
+$headers .= "Reply-To: vidanutricionval@gmail.com\r\n";
 
 $sent = @mail($patientEmail, $subject, $htmlMessage, $headers);
 

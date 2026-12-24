@@ -136,7 +136,7 @@ const VDT = {
 
   defaultAdminCreds() {
     return {
-      email: 'valeria.delatorre.nutricion@gmail.com',
+      email: 'vidanutricionval@gmail.com',
       pass: 'Valeria2026!',
       name: 'Lic. Valeria de la Torre'
     };

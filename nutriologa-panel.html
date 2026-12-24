@@ -1167,8 +1167,8 @@
           <input type="email" id="sec-new-email" class="input-sm" required />
         </div>
         <div class="login-field">
-          <label for="sec-new-pass">Nueva Contraseña (mín. 8 caracteres)</label>
-          <input type="password" id="sec-new-pass" class="input-sm" required minlength="8" placeholder="Ej. MiClaveSegura2026!" />
+          <label for="sec-new-pass">Nueva Contraseña (opcional si solo cambias correo · mín. 8 caracteres)</label>
+          <input type="password" id="sec-new-pass" class="input-sm" minlength="8" placeholder="Déjalo vacío para conservar tu clave actual" />
         </div>
         <div id="sec-feedback" style="font-size:0.8rem; font-weight:600; margin-bottom:0.8rem;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">
@@ -3608,11 +3608,16 @@
       checkAdminSession();
     });
 
-    // Modal de Cambio de Contraseña
+    // Modal de Cambio de Credenciales (Correo y Contraseña)
     const secModal = document.getElementById('security-modal');
     document.getElementById('btn-admin-security').addEventListener('click', () => {
       const creds = VDT.getAdminCreds();
-      document.getElementById('sec-new-email').value = creds.email;
+      let currentSessionEmail = '';
+      try {
+        const s = JSON.parse(sessionStorage.getItem(VDT.KEYS.adminAuth) || 'null');
+        currentSessionEmail = (s && s.email) ? s.email : '';
+      } catch (_) {}
+      document.getElementById('sec-new-email').value = currentSessionEmail || creds.email;
       document.getElementById('sec-current-pass').value = '';
       document.getElementById('sec-new-pass').value = '';
       document.getElementById('sec-feedback').textContent = '';
@@ -3632,19 +3637,30 @@
       const fb = document.getElementById('sec-feedback');
 
       if (window.VDT_API && VDT_API.isEnabled() && getAdminToken()) {
+        if (newPass && newPass.length < 8) {
+          fb.style.color = '#8C3B2B';
+          fb.textContent = 'La nueva contraseña debe tener al menos 8 caracteres.';
+          return;
+        }
         try {
-          await VDT_API.request('/api/admin/change-password', {
+          const updated = await VDT_API.request('/api/admin/change-password', {
             method: 'POST',
             token: getAdminToken(),
-            body: { currentPassword: curPass, newPassword: newPass }
+            body: { currentPassword: curPass, newEmail, newPassword: newPass }
           });
+          try {
+            const curSession = JSON.parse(sessionStorage.getItem(VDT.KEYS.adminAuth) || '{}');
+            curSession.email = updated.email || newEmail || curSession.email;
+            if (updated.token) curSession.token = updated.token;
+            sessionStorage.setItem(VDT.KEYS.adminAuth, JSON.stringify(curSession));
+          } catch (_) {}
           fb.style.color = '#253B2E';
-          fb.textContent = '✓ ¡Contraseña actualizada en PostgreSQL!';
+          fb.textContent = '✓ ¡Credenciales actualizadas en PostgreSQL!';
           setTimeout(() => secModal.classList.remove('open'), 1300);
           return;
         } catch (err) {
           fb.style.color = '#8C3B2B';
-          fb.textContent = err.message || 'No se pudo actualizar la contraseña.';
+          fb.textContent = err.message || 'No se pudieron actualizar las credenciales.';
           return;
         }
       }
@@ -3654,12 +3670,13 @@
         fb.textContent = 'La contraseña actual no coincide.';
         return;
       }
-      if (!newEmail || newPass.length < 8) {
+      const finalPass = newPass || creds.pass;
+      if (!newEmail || finalPass.length < 8) {
         fb.style.color = '#8C3B2B';
         fb.textContent = 'Usa un correo válido y una contraseña de al menos 8 caracteres.';
         return;
       }
-      VDT.write(VDT.KEYS.adminCreds, { email: newEmail, pass: newPass });
+      VDT.write(VDT.KEYS.adminCreds, { email: newEmail, pass: finalPass });
       fb.style.color = '#253B2E';
       fb.textContent = '✓ ¡Credenciales actualizadas con éxito! Se usarán en tu próximo inicio de sesión.';
       setTimeout(() => secModal.classList.remove('open'), 1300);

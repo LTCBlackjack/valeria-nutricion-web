@@ -51,9 +51,9 @@ services:
       - key: MP_PUBLIC_KEY
         sync: false
       - key: NUTRIOLOGA_EMAIL
-        value: valeria.delatorre.nutricion@gmail.com
+        value: vidanutricionval@gmail.com
       - key: ADMIN_EMAIL
-        value: valeria.delatorre.nutricion@gmail.com
+        value: vidanutricionval@gmail.com
       - key: ADMIN_INITIAL_PASSWORD
         sync: false
       - key: RESEND_API_KEY
@@ -92,7 +92,7 @@ services:
       - key: SITE_URL
         sync: false
       - key: NUTRIOLOGA_EMAIL
-        value: valeria.delatorre.nutricion@gmail.com
+        value: vidanutricionval@gmail.com
       - key: RESEND_API_KEY
         sync: false
       - key: SMTP_HOST

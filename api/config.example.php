@@ -19,7 +19,7 @@ define('MP_PUBLIC_KEY',   'APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx');
 
 // 3. Correos y Dominio alojado en Neubox / Hostinger
 define('SITE_URL', 'https://tudominio.com');
-define('NUTRIOLOGA_EMAIL', 'valeria.delatorre.nutricion@gmail.com');
+define('NUTRIOLOGA_EMAIL', 'vidanutricionval@gmail.com');
 define('SENDER_EMAIL', 'citas@tudominio.com'); // Correo corporativo creado en cPanel / hPanel
 define('SENDER_NAME', 'Lic. Valeria de la Torre · Nutrición Hormonal');
 
