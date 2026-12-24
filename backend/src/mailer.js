@@ -31,7 +31,7 @@ function escapeHtml(str) {
 }
 
 async function sendMail({ to, subject, html, replyTo }) {
-  const senderEmail = process.env.SENDER_EMAIL || 'citas@tudominio.com';
+  const senderEmail = process.env.SENDER_EMAIL || 'noreply@valerianutricion.com';
   const senderName = process.env.SENDER_NAME || 'Lic. Valeria de la Torre · Nutrición Hormonal';
   const defaultReplyTo = replyTo || process.env.NUTRIOLOGA_EMAIL || senderEmail;
   const fromFormatted = `${senderName} <${senderEmail}>`;
@@ -93,7 +93,7 @@ async function sendMail({ to, subject, html, replyTo }) {
 }
 
 function getSiteUrl() {
-  return (process.env.SITE_URL || 'https://ltcblackjack.github.io/valeria-nutricion-web').replace(/\/+$/, '');
+  return (process.env.SITE_URL || 'https://valerianutricion.com').replace(/\/+$/, '');
 }
 
 function buildGcalUrl(reserva) {

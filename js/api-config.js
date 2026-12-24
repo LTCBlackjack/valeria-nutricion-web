@@ -7,7 +7,7 @@
  *   window.VDT_API_BASE = window.VDT_API_BASE || 'https://valeria-nutricion-api.onrender.com';
  */
 
-window.VDT_API_BASE = window.VDT_API_BASE || '';
+window.VDT_API_BASE = window.VDT_API_BASE || 'https://valeria-nutricion-api.onrender.com';
 
 window.VDT_API = {
   getBaseUrl() {
